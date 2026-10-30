@@ -1,5 +1,5 @@
 import express from 'express';
-import Settings from '../Models/User.js';
+import userSettingsService from '../services/userSettingsService.js';
 import { asyncHandler } from '../middleware/errorMiddleware.js';
 
 const router = express.Router();
@@ -59,11 +59,7 @@ router.post('/email', asyncHandler(async (req, res) =>
         throw error;
     }
 
-    await Settings.findOneAndUpdate(
-        { userId },
-        { email, weeklyEmailEnabled },
-        { upsert: true, new: true, setDefaultsOnInsert: true }
-    );
+    await userSettingsService.updateEmail({ userId, email, weeklyEmailEnabled });
 
     res.json(
     {
@@ -86,11 +82,7 @@ router.post('/quiz-preferences', asyncHandler(async (req, res) =>
         throw error;
     }
 
-    const updatedUser = await Settings.findOneAndUpdate(
-        { userId },
-        { receiveTelegramQuiz },
-        { upsert: true, new: true, setDefaultsOnInsert: true }
-    );
+    const updatedUser = await userSettingsService.updateQuizPreferences({ userId, receiveTelegramQuiz });
 
     res.json(
     {
@@ -108,21 +100,8 @@ router.get('/preferences/me', asyncHandler(async (req, res) =>
 {
     const userId = req.user.userId;
 
-    const user = await Settings.findOne({ userId }).lean();
-
-    res.json(
-    {
-        status: 'success',
-        data:
-        {
-            userId,
-            email: user?.email ?? '',
-            weeklyEmailEnabled: user?.weeklyEmailEnabled ?? false,
-            receiveTelegramQuiz: user?.receiveTelegramQuiz ?? true,
-            telegramConnected: user?.telegramConnected ?? false,
-            telegramChatId: user?.telegramChatId ?? null
-        }
-    });
+    const data = await userSettingsService.getPreferences(userId);
+    res.json({ status: 'success', data });
 }));
 
 export default router;
