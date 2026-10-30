@@ -23,10 +23,25 @@ index.js                 # Updated with middleware integration
 
 ### 1. Rate Limiting (`middleware/rateLimiter.js`)
 
-- **General Limiter**: 100 requests/15min (applied globally)
-- **Strict Limiter**: 20 requests/15min (content routes)
-- **Auth Limiter**: 5 requests/15min (TickTick auth routes)
-- **API Limiter**: 200 requests/15min (available for future use)
+Rate limiting is **off by default**. Set `RATE_LIMIT_ENABLED=true` before starting the
+server to opt in, then restart the process. Only the exact string `true` enables it.
+
+- General budget: 100 requests per 15 minutes per IP, after Swagger middleware.
+- OAuth budget: 30 requests per 15 minutes per IP, shared across `/api/v1/ticktick`,
+  `/api/v1/auth/google`, and the `/link` and `/callback` paths under both
+  `/api/v1/integrations/ticktick` and `/api/v1/integrations/notion`.
+- `GET /api/v1/content/:contentId/sync-status` is exempt, including a trailing slash
+  and case variations accepted by Express. Polling consumes no limiter budget and
+  continues even if other requests exhaust the budget. Authentication still applies.
+- Notion status, destinations and content sync use only the general budget.
+- Exceeding either active budget returns 429 with the existing JSON error format
+  and rate-limit/Retry-After headers.
+- The exported strict (20) and API (200) limiters remain available but are not mounted.
+
+Limits use the process-local memory store. Multiple server processes have separate
+budgets; restarts reset counters. Proxy trust must match the real deployment before
+relying on per-client IP limits. This change does not enable `trust proxy`.
+These controls are implemented; this guide is not a production-readiness assessment.
 
 ### 2. Error Handling (`utils/errorHandler.js`)
 
@@ -59,22 +74,13 @@ index.js                 # Updated with middleware integration
 ## 🔧 Integration in `index.js`
 
 ```javascript
-// 1. Import middleware
-import { generalLimiter, strictLimiter, authLimiter } from './middleware/rateLimiter.js';
-import { notFound, globalErrorHandler, requestLogger } from './middleware/errorMiddleware.js';
+import { installRateLimiting } from './middleware/rateLimiter.js';
 
-// 2. Apply middleware in correct order
-app.use(requestLogger);                    // Optional logging
-app.use(express.json({ limit: '10mb' }));  // Body parsing
-app.use(generalLimiter);                 // Global rate limiting
+// After parsing, request logging and setupSwagger(app), before API routers:
+installRateLimiting(app); // no-op unless RATE_LIMIT_ENABLED=true
 
-// 3. Routes with specific limits
-app.use("/api/v1/content", strictLimiter, contentRouter);
-app.use('/api/v1/ticktick', authLimiter, ticktickRoute);
-
-// 4. Error handlers (must be last)
-app.use(notFound);           // 404 handler
-app.use(globalErrorHandler);   // Global error handler
+// Mount existing routers with their existing authentication middleware.
+// Keep notFound and globalErrorHandler after all routers.
 ```
 
 ## 📝 Route Usage Example
@@ -131,6 +137,7 @@ router.post('/email', asyncHandler(async (req, res) => {
 Add to your `.env` file:
 ```env
 NODE_ENV=production  # or development
+RATE_LIMIT_ENABLED=false  # set true to opt in; restart required
 ```
 
 ## 📊 Rate Limit Responses
@@ -180,10 +187,10 @@ Headers included:
 }
 ```
 
-## ✅ Production Ready Features
+## Implemented Middleware
 
 1. **Centralized Error Handling**: All errors handled consistently
-2. **Rate Limiting**: Multiple tiers for different route types
+2. **Rate Limiting**: Opt-in general and OAuth budgets; polling exemption
 3. **Security**: No stack traces in production
 4. **Logging**: Structured error logging with context
 5. **Performance**: Reduced boilerplate code
@@ -193,15 +200,15 @@ Headers included:
 
 Test rate limiting:
 ```bash
-# Test general limiter (should work 100 times)
+# With RATE_LIMIT_ENABLED=true, general budget permits 100 requests; auth still applies
 for i in {1..101}; do
   curl -X POST http://localhost:3000/api/v1/content \
     -H "Content-Type: application/json" \
     -d '{"userId":"test","title":"test","rawText":"test"}'
 done
 
-# Test auth limiter (should fail after 5 times)
-for i in {1..6}; do
+# With RATE_LIMIT_ENABLED=true, test OAuth budget (429 after 30 requests)
+for i in {1..31}; do
   curl http://localhost:3000/api/v1/ticktick/auth
 done
 ```

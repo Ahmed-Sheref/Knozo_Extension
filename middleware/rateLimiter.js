@@ -6,6 +6,8 @@ import rateLimit from 'express-rate-limit';
  */
 export const generalLimiter = rateLimit(
 {
+    // Polling must not consume either the general or OAuth request budget.
+    skip: req => req.method === 'GET' && /^\/api\/v1\/content\/[^/]+\/sync-status\/?$/i.test(req.path),
     windowMs: 15 * 60 * 1000, // 15 minutes
     max: 100, 
     message: {
@@ -37,12 +39,12 @@ export const strictLimiter = rateLimit(
 
 /**
  * Very strict rate limiter for authentication routes
- * 5 requests per 15 minutes per IP
+ * 30 requests per 15 minutes per IP, shared across OAuth flows
  */
 export const authLimiter = rateLimit(
 {
     windowMs: 15 * 60 * 1000, 
-    max: 5, 
+    max: 30,
     message: 
     {
         status: 'error',
@@ -70,3 +72,18 @@ export const apiLimiter = rateLimit(
     standardHeaders: true,
     legacyHeaders: false,
 });
+
+// Read once during application setup. Existing exports remain available.
+export const installRateLimiting = (app, { enabled = process.env.RATE_LIMIT_ENABLED === 'true' } = {}) =>
+{
+    if (!enabled) return;
+    app.use(generalLimiter);
+    app.use([
+        '/api/v1/ticktick',
+        '/api/v1/auth/google',
+        '/api/v1/integrations/ticktick/link',
+        '/api/v1/integrations/ticktick/callback',
+        '/api/v1/integrations/notion/link',
+        '/api/v1/integrations/notion/callback'
+    ], authLimiter);
+};
