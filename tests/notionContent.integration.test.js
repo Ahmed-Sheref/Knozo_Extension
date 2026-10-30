@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import mongoose from "mongoose";
 import Content from "../Models/Content.js";
 import ConnectedAccount from "../Models/ConnectedAccount.js";
-import { encryptProviderToken } from "../utils/providerTokenEncryption.js";
+import { encryptProviderToken } from "../auth/providerTokenEncryption.js";
 import { createNotionCredentialService } from "../services/notionCredentials.js";
 import { createNotionContentService } from "../services/notionContentService.js";
 import { ids, savedContent } from "./helpers/notionContentFixture.js";

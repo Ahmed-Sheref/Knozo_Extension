@@ -7,7 +7,7 @@ import jwt from "jsonwebtoken";
 import User from "../Models/User.js";
 import Content from "../Models/Content.js";
 import ConnectedAccount from "../Models/ConnectedAccount.js";
-import { encryptProviderToken } from "../utils/providerTokenEncryption.js";
+import { encryptProviderToken } from "../auth/providerTokenEncryption.js";
 import ticktickContentService from "../services/ticktickContentService.js";
 import notionCredentials from "../services/notionCredentials.js";
 import notionDestinationService from "../services/notionDestinationService.js";

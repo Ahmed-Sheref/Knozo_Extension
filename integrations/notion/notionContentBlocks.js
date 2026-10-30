@@ -13,7 +13,7 @@ import
     NOTION_REQUEST_BYTES
 }
 from "./notionApi.js";
-import normalizeTags from "./normTags.js";
+import normalizeTags from "../../utils/normTags.js";
 
 export const notionContentTags = content => (content.destinations?.notion?.options?.tags ?? content.tags ?? [])
     .map(value => validateText(value).trim()).filter(Boolean);

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createNotionApiClient } from "../utils/notionApi.js";
+import { createNotionApiClient } from "../integrations/notion/notionApi.js";
 import { png } from "./helpers/imageFixture.js";
 
 test("Notion file API shares credential binding and sends native multipart without a JSON header", async () =>

@@ -1,6 +1,6 @@
 import User from "../Models/User.js";
 import Content from "../Models/Content.js";
-import { sendWeeklyEmail } from "../utils/email.js";
+import { sendWeeklyEmail } from "../mail/email.js";
 
 const getUsersForWeeklyEmail = async () =>
 {

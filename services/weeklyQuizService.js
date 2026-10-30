@@ -1,7 +1,7 @@
 import User from "../Models/User.js";
 import Content from "../Models/Content.js";
 import QuizPoll from "../Models/QuizPoll.js";
-import bot from "../utils/telegramBot.js";
+import bot from "../jobs/telegramBot.js";
 
 const getUsersForWeeklyQuiz = async () =>
 {

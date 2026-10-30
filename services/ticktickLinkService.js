@@ -3,9 +3,9 @@ import User from "../Models/User.js";
 import AuthIdentity from "../Models/AuthIdentity.js";
 import ConnectedAccount from "../Models/ConnectedAccount.js";
 import TickTickLinkState from "../Models/TickTickLinkState.js";
-import { assertTokenEncryptionConfigured, encryptProviderToken } from "../utils/providerTokenEncryption.js";
-import { getTickTickLinkConfig, getTickTickLinkAuthUrl, exchangeTickTickLinkCode } from "../utils/ticktickLinkOAuth.js";
-import { assertTickTickFingerprintConfigured, fingerprintTickTickCredential } from "../utils/ticktickCredentialFingerprint.js";
+import { assertTokenEncryptionConfigured, encryptProviderToken } from "../auth/providerTokenEncryption.js";
+import { getTickTickLinkConfig, getTickTickLinkAuthUrl, exchangeTickTickLinkCode } from "../integrations/ticktick/ticktickLinkOAuth.js";
+import { assertTickTickFingerprintConfigured, fingerprintTickTickCredential } from "../integrations/ticktick/ticktickCredentialFingerprint.js";
 
 const failure = (code) =>
 {

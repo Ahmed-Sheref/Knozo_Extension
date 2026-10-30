@@ -8,7 +8,7 @@ import {
     getGoogleAuthUrl,
     exchangeGoogleCode,
     verifyGoogleIdentity
-} from "../utils/googleOAuth.js";
+} from "../auth/googleOAuth.js";
 import { createGoogleAuthRouter } from "../Routes/googleAuthRoute.js";
 
 // ============================================================================

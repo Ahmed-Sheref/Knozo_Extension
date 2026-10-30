@@ -16,7 +16,7 @@ from "./notionDestinationService.js";
 import mongoose from "mongoose";
 import Content from "../Models/Content.js";
 import parseInput from "../utils/parse.js";
-import analyzeContent from "../utils/generativeAI.js";
+import analyzeContent from "../ai/generativeAI.js";
 import normalizeTags from "../utils/normTags.js";
 import postContentCreationService from "./postContentCreationService.js";
 

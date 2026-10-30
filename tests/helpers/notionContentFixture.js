@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { encryptProviderToken } from "../../utils/providerTokenEncryption.js";
+import { encryptProviderToken } from "../../auth/providerTokenEncryption.js";
 import { notionId } from "../../validators/notionValidator.js";
 import { createNotionCredentialService } from "../../services/notionCredentials.js";
-import { createNotionApiClient } from "../../utils/notionApi.js";
+import { createNotionApiClient } from "../../integrations/notion/notionApi.js";
 import { createNotionDestinationService } from "../../services/notionDestinationService.js";
 import { createNotionContentService } from "../../services/notionContentService.js";
 

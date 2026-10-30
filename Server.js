@@ -1,10 +1,10 @@
-import { startImageCleanupCron } from "./utils/imageCleanup.js";
+import { startImageCleanupCron } from "./jobs/imageCleanup.js";
 import 'dotenv/config';
 import mongoose from 'mongoose';
 import app from './index.js';
-import { startWeeklyEmailCron } from './utils/weeklyEmail.js';
-import { startTelegramBot } from './utils/telegramBot.js';
-import { startWeeklyQuizCron } from './utils/weeklyQuiz.js';
+import { startWeeklyEmailCron } from './jobs/weeklyEmail.js';
+import { startTelegramBot } from './jobs/telegramBot.js';
+import { startWeeklyQuizCron } from './jobs/weeklyQuiz.js';
 
 // Load environment variables centrally
 // dotenv.config();

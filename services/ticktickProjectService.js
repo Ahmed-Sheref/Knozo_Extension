@@ -1,6 +1,6 @@
 import User from "../Models/User.js";
 import { getTickTickAccessToken } from "./ticktickCredentials.js";
-import { getTickTickProjects, createTickTickProject } from "../utils/ticktick.js";
+import { getTickTickProjects, createTickTickProject } from "../integrations/ticktick/ticktick.js";
 
 export const createTickTickProjectService = ({
     UserModel = User,

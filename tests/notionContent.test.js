@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { fixture, ids, uuid, pageResource, sourceResource, savedContent } from "./helpers/notionContentFixture.js";
 import { createNotionContentRouter } from "../Routes/notionContentRoute.js";
-import { mapNotionContent, nextNotionBatch, splitNotionText } from "../utils/notionContentBlocks.js";
+import { mapNotionContent, nextNotionBatch, splitNotionText } from "../integrations/notion/notionContentBlocks.js";
 import { createPostContentCreationService } from "../services/postContentCreationService.js";
 import Content from "../Models/Content.js";
 import ConnectedAccount from "../Models/ConnectedAccount.js";

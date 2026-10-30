@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHmac, randomBytes } from "node:crypto";
-import { fingerprintTickTickCredential, assertTickTickFingerprintConfigured } from "../utils/ticktickCredentialFingerprint.js";
+import { fingerprintTickTickCredential, assertTickTickFingerprintConfigured } from "../integrations/ticktick/ticktickCredentialFingerprint.js";
 
 const key = randomBytes(32).toString("hex");
 const configure = (t) =>

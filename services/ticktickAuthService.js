@@ -1,7 +1,7 @@
 import Settings from '../Models/User.js';
-import { getAuthUrl, exchangeToken } from '../utils/ticktick.js';
+import { getAuthUrl, exchangeToken } from '../integrations/ticktick/ticktick.js';
 import { hashToken, generateUserIdFromToken } from '../utils/createID.js';
-import {createAppToken} from "../utils/jwt.js";
+import {createAppToken} from "../auth/jwt.js";
 import { randomBytes, createHash } from 'node:crypto';
 import OAuthState from '../Models/OAuthState.js';
 import OAuthExchange from '../Models/OAuthExchange.js';

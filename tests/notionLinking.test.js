@@ -9,8 +9,8 @@ import { createNotionLinkService, notionIdentity } from "../services/notionLinkS
 import { createNotionCredentialService } from "../services/notionCredentials.js";
 import { createNotionLinkRouter } from "../Routes/notionLinkRoute.js";
 import { getNotionLinkConfig, getNotionLinkAuthUrl, exchangeNotionLinkCode,
-    refreshNotionTokens } from "../utils/notionLinkOAuth.js";
-import { decryptProviderToken } from "../utils/providerTokenEncryption.js";
+    refreshNotionTokens } from "../integrations/notion/notionLinkOAuth.js";
+import { decryptProviderToken } from "../auth/providerTokenEncryption.js";
 
 const userId = "USER_existing_google";
 const redirectUri = "https://test.chromiumapp.org/notion";

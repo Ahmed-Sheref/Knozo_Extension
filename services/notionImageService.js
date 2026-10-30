@@ -1,8 +1,8 @@
 import ImageAsset from "../Models/ImageAsset.js";
 import storage from "./imageStorageService.js";
-import notionApi from "../utils/notionApi.js";
+import notionApi from "../integrations/notion/notionApi.js";
 import { notionId } from "../validators/notionValidator.js";
-import { notionFailure } from "../utils/notionErrors.js";
+import { notionFailure } from "../integrations/notion/notionErrors.js";
 
 export function createNotionImageService({ Asset = ImageAsset, objects = storage, api = notionApi } = {})
 {

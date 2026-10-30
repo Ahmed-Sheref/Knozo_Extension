@@ -6,7 +6,7 @@ import ticktickRouter from '../Routes/ticktickRoute.js';
 import User from '../Models/User.js';
 import OAuthState from '../Models/OAuthState.js';
 import OAuthExchange from '../Models/OAuthExchange.js';
-import bot from '../utils/telegramBot.js';
+import bot from '../jobs/telegramBot.js';
 
 function invoke(router, method, path, values = {}) {
     const handler = router.stack.find(layer => layer.route?.path === path && layer.route.methods[method]).route.stack.at(-1).handle;

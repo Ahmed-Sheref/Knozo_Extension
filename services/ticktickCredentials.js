@@ -1,6 +1,6 @@
 import User from "../Models/User.js";
 import ConnectedAccount from "../Models/ConnectedAccount.js";
-import { decryptProviderToken } from "../utils/providerTokenEncryption.js";
+import { decryptProviderToken } from "../auth/providerTokenEncryption.js";
 
 // New encrypted links take precedence. Legacy credentials remain readable;
 // this resolver never copies, rotates, deletes, or writes provider tokens.

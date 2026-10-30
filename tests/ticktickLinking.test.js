@@ -12,10 +12,10 @@ import TickTickLinkState from "../Models/TickTickLinkState.js";
 import { createTickTickLinkService } from "../services/ticktickLinkService.js";
 import { createTickTickLinkRouter } from "../Routes/ticktickLinkRoute.js";
 import legacyRouter from "../Routes/ticktickRoute.js";
-import { decryptProviderToken, encryptProviderToken } from "../utils/providerTokenEncryption.js";
-import { fingerprintTickTickCredential } from "../utils/ticktickCredentialFingerprint.js";
+import { decryptProviderToken, encryptProviderToken } from "../auth/providerTokenEncryption.js";
+import { fingerprintTickTickCredential } from "../integrations/ticktick/ticktickCredentialFingerprint.js";
 import { getTickTickAccessToken } from "../services/ticktickCredentials.js";
-import { getTickTickLinkAuthUrl, exchangeTickTickLinkCode } from "../utils/ticktickLinkOAuth.js";
+import { getTickTickLinkAuthUrl, exchangeTickTickLinkCode } from "../integrations/ticktick/ticktickLinkOAuth.js";
 
 const userId = "USER_google_existing";
 const redirectUri = "https://test.chromiumapp.org/ticktick";

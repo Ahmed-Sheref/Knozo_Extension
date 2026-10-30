@@ -1,4 +1,4 @@
-import bot from '../utils/telegramBot.js';
+import bot from '../jobs/telegramBot.js';
 import { timingSafeEqual } from 'node:crypto';
 
 export const createTelegramWebhookService = ({ botClient = bot } = {}) => {

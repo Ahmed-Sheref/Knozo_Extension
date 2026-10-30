@@ -14,20 +14,20 @@ import notionDestinationService,
     selectedNotionDestination
 }
 from "./notionDestinationService.js";
-import notionApi from "../utils/notionApi.js";
+import notionApi from "../integrations/notion/notionApi.js";
 import
 {
     mapNotionContent,
     notionTagProperties,
     nextNotionBatch
 }
-from "../utils/notionContentBlocks.js";
+from "../integrations/notion/notionContentBlocks.js";
 import
 {
     notionFailure,
     safeNotionFailure
 }
-from "../utils/notionErrors.js";
+from "../integrations/notion/notionErrors.js";
 import
 {
     contentIdInput,

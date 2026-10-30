@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createNotionImageService } from "../services/notionImageService.js";
 import notionImages from "../services/notionImageService.js";
-import { notionFailure } from "../utils/notionErrors.js";
+import { notionFailure } from "../integrations/notion/notionErrors.js";
 import { imageFixture, png } from "./helpers/imageFixture.js";
 import { fixture, ids } from "./helpers/notionContentFixture.js";
 

@@ -7,7 +7,7 @@ import
     notionFailure,
     safeNotionFailure
 }
-from "../utils/notionErrors.js";
+from "../integrations/notion/notionErrors.js";
 
 export const createNotionContentRouter = (
 {

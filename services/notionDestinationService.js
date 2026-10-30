@@ -5,12 +5,12 @@ import
 from "node:crypto";
 import ConnectedAccount from "../Models/ConnectedAccount.js";
 import notionCredentials from "./notionCredentials.js";
-import notionApi from "../utils/notionApi.js";
+import notionApi from "../integrations/notion/notionApi.js";
 import
 {
     notionFailure
 }
-from "../utils/notionErrors.js";
+from "../integrations/notion/notionErrors.js";
 import
 {
     destinationInput,

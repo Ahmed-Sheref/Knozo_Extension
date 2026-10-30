@@ -1,6 +1,6 @@
 import ticktickContentService from "./ticktickContentService.js";
 import notionContentService from "./notionContentService.js";
-import { notionErrors } from "../utils/notionErrors.js";
+import { notionErrors } from "../integrations/notion/notionErrors.js";
 
 const reportTickTickFailure = () =>
 {

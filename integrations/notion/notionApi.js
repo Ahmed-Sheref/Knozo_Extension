@@ -1,5 +1,5 @@
-import { imageLimits } from "../services/imageConfig.js";
-import notionCredentials from "../services/notionCredentials.js";
+import { imageLimits } from "../../services/imageConfig.js";
+import notionCredentials from "../../services/notionCredentials.js";
 import
 {
     getNotionLinkConfig
@@ -15,7 +15,7 @@ import
 {
     notionId
 }
-from "../validators/notionValidator.js";
+from "../../validators/notionValidator.js";
 
 export const NOTION_REQUEST_BYTES = 480000; // Headroom below the documented 500KB.
 const RESPONSE_BYTES = 2 * 1024 * 1024;

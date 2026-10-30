@@ -14,7 +14,7 @@ import
     createTickTickTask,
     getTickTickProjects
 }
-from "../utils/ticktick.js";
+from "../integrations/ticktick/ticktick.js";
 import normalizeTags from "../utils/normTags.js";
 
 export const ticktickFailure = (code, statusCode = 409) => Object.assign(new Error(
@@ -52,7 +52,7 @@ export const createTickTickContentService = (
     getToken = getTickTickAccessToken,
     createTask = createTickTickTask,
     getProjects = getTickTickProjects,
-    analyze = async text => (await import("../utils/generativeAI.js")).default(text)
+    analyze = async text => (await import("../ai/generativeAI.js")).default(text)
 } = {}) =>
 {
     const syncContent = async (

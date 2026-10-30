@@ -7,8 +7,8 @@ import {
     getGoogleAuthUrl,
     exchangeGoogleCode,
     verifyGoogleIdentity
-} from "../utils/googleOAuth.js";
-import { createAppToken } from "../utils/jwt.js";
+} from "../auth/googleOAuth.js";
+import { createAppToken } from "../auth/jwt.js";
 
 const STATE_EXPIRY_MS = 10 * 60 * 1000;
 const EXCHANGE_EXPIRY_MS = 60 * 1000;

@@ -2,10 +2,10 @@ import { randomBytes } from "node:crypto";
 import User from "../Models/User.js";
 import AuthIdentity from "../Models/AuthIdentity.js";
 import ConnectedAccount from "../Models/ConnectedAccount.js";
-import { assertTokenEncryptionConfigured, decryptProviderToken } from "../utils/providerTokenEncryption.js";
-import { getNotionLinkConfig, refreshNotionTokens, validateNotionTokens } from "../utils/notionLinkOAuth.js";
+import { assertTokenEncryptionConfigured, decryptProviderToken } from "../auth/providerTokenEncryption.js";
+import { getNotionLinkConfig, refreshNotionTokens, validateNotionTokens } from "../integrations/notion/notionLinkOAuth.js";
 import { encryptNotionPair, notionIdentity } from "./notionLinkService.js";
-import { notionFailure } from "../utils/notionErrors.js";
+import { notionFailure } from "../integrations/notion/notionErrors.js";
 import { notionId } from "../validators/notionValidator.js";
 
 const failure = code => Object.assign(new Error(code), { code });

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { encryptProviderToken, decryptProviderToken, assertTokenEncryptionConfigured } from "../utils/providerTokenEncryption.js";
+import { encryptProviderToken, decryptProviderToken, assertTokenEncryptionConfigured } from "../auth/providerTokenEncryption.js";
 
 const context = { userId: "USER_google", provider: "ticktick", tokenType: "access" };
 const keyA = randomBytes(32).toString("hex");

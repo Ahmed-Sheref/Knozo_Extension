@@ -3,9 +3,9 @@ import User from "../Models/User.js";
 import AuthIdentity from "../Models/AuthIdentity.js";
 import ConnectedAccount from "../Models/ConnectedAccount.js";
 import NotionLinkState from "../Models/NotionLinkState.js";
-import { assertTokenEncryptionConfigured, encryptProviderToken } from "../utils/providerTokenEncryption.js";
+import { assertTokenEncryptionConfigured, encryptProviderToken } from "../auth/providerTokenEncryption.js";
 import { getNotionLinkConfig, getNotionLinkAuthUrl, exchangeNotionLinkCode,
-    validateNotionTokens } from "../utils/notionLinkOAuth.js";
+    validateNotionTokens } from "../integrations/notion/notionLinkOAuth.js";
 
 const failure = code => Object.assign(new Error(code), { code });
 const hashState = state => createHash("sha256").update(state).digest("hex");
