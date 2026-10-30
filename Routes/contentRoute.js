@@ -91,7 +91,6 @@ router.post("/:contentId/sync/ticktick", requireAuth, asyncHandler(async (req, r
 
 router.route("/")
     .post(asyncHandler(contentControl.createContent));
-// .get(asyncHandler(contentControl.getAllContents))
 
 router.get("/projects", requireAuth, async (req, res) =>
 {
