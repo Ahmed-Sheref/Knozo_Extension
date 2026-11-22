@@ -16,7 +16,7 @@
     const blocked = () => byId("saveArticleBtn").disabled || byId("appView").classList.contains("settings-active");
     const update = () =>
     {
-        byId("imageCount").textContent = images.length ? `(${images.length})` : "";
+        byId("imageCount").textContent = `${images.length} / ${maximum}`;
         grid.hidden = images.length === 0;
         byId("notionImageOptions").hidden = !notionSelected || images.length === 0;
     };
@@ -126,6 +126,41 @@
         void add(files);
     };
     byId("chooseImagesBtn").addEventListener("click", () => input.click());
+    let clipboardPending = false;
+    byId("pasteImageBtn").addEventListener("click", async () =>
+    {
+        if (blocked() || clipboardPending) return;
+        const operation = generation;
+        const button = byId("pasteImageBtn");
+        clipboardPending = true;
+        button.disabled = true;
+        button.setAttribute("aria-busy", "true");
+        try
+        {
+            const entries = await navigator.clipboard.read();
+            const files = [];
+            for (const entry of entries)
+            {
+                const type = entry.types.find(value => types.has(value));
+                if (type) files.push(new File([await entry.getType(type)], `Pasted image.${type.split("/")[1]}`, { type }));
+            }
+            if (operation !== generation) return;
+            if (!files.length) throw new Error();
+            await add(files);
+        }
+        catch
+        {
+            if (operation !== generation) return;
+            error.textContent = "Copy an image, then paste with Ctrl+V or try again.";
+            error.hidden = false;
+        }
+        finally
+        {
+            clipboardPending = false;
+            button.disabled = false;
+            button.removeAttribute("aria-busy");
+        }
+    });
     input.addEventListener("change", () =>
     {
         const files = [...input.files];
@@ -218,7 +253,7 @@
             }
             catch (failure)
             {
-                error.textContent = failure.message || "Image upload failed. Try saving again.";
+                error.textContent = failure.status && failure.status < 500 ? failure.message : "Couldn't upload image. Try again.";
                 error.hidden = false;
                 throw Object.assign(failure, { fieldValidation: true });
             }

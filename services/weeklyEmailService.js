@@ -4,16 +4,13 @@ import { sendWeeklyEmail } from "../mail/email.js";
 
 const getUsersForWeeklyEmail = async () =>
 {
-    return User.find(
-    {
-        weeklyEmailEnabled: true,
-        email: { $exists: true, $ne: null }
-    });
+    return User.find({ weeklyEmailEnabled: true, email: { $exists: true, $ne: null } });
 };
 
 const getOneWeekAgo = () =>
 {
     const oneWeekAgo = new Date();
+
     oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
 
     return oneWeekAgo;
@@ -30,26 +27,12 @@ const getWeeklyEmailContents = async (userId) =>
         summary: { $ne: null },
         lastEmailedAt: null,
         createdAt: { $gte: oneWeekAgo }
-    })
-    .sort({ createdAt: -1 });
+    }).sort({ createdAt: -1 });
 };
 
 const markContentsAsEmailed = async (contents) =>
 {
-    await Content.updateMany(
-        {
-            _id:
-            {
-                $in: contents.map(content => content._id)
-            }
-        },
-        {
-            $set:
-            {
-                lastEmailedAt: new Date()
-            }
-        }
-    );
+    await Content.updateMany({ _id: { $in: contents.map(content => content._id) } }, { $set: { lastEmailedAt: new Date() } });
 };
 
 const sendWeeklyEmailToUser = async (user) =>
@@ -59,13 +42,12 @@ const sendWeeklyEmailToUser = async (user) =>
     if (contents.length === 0)
     {
         console.log(`[EMAIL] No articles for ${user.email} this week`);
+
         return;
     }
 
     await sendWeeklyEmail(user.email, contents);
-
     await markContentsAsEmailed(contents);
-
     console.log(`[EMAIL] Weekly email sent to ${user.email}`);
 };
 
@@ -92,6 +74,4 @@ const sendWeeklyEmails = async () =>
     console.log("[EMAIL] Weekly email job completed.");
 };
 
-export default {
-    sendWeeklyEmails
-};
+export default { sendWeeklyEmails };

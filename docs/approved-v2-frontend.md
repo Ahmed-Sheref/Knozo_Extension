@@ -33,7 +33,7 @@ Intentional deviations:
 
 - The user explicitly deferred colors in the latest message. Existing blue/navy palette and dark theme are retained; Coastal Teal has not been substituted.
 - Chrome action popups are limited surfaces. The default surface requests 780 × 600 and uses the compact composition; a wide rendering of the same extension page uses two columns. No new navigation, window, host permission or expanded-view launcher was added.
-- Editable source URL is retained in a small disclosure. The description is the real `rawText` field with its existing 100,000-character limit, not a fictitious independent summary field or the prototype's demo limits.
+- Source is an always-visible labeled `#url` input beneath Title, with inline validation and no disclosure or separate Save/Cancel flow (current product decision). The description is the real `rawText` field with its existing 100,000-character limit, not a fictitious independent summary field or the prototype's demo limits.
 - No decorative progress wizard or simulated numeric progress was copied. Provider progress remains factual, read-only backend status.
 - Current backend does not implement attachments, due dates, priority, arbitrary Notion workspace switching, or Notion custom page-type properties. Unsupported options are not presented as working controls.
 

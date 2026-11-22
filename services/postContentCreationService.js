@@ -9,9 +9,10 @@ const reportTickTickFailure = () =>
 
 const reportNotionFailure = error =>
 {
-    const code = Object.hasOwn(notionErrors, error?.code || "")
-        ? error.code
-        : "NOTION_SYNC_FAILED";
+    const code = Object.hasOwn(notionErrors, error?.code || "") ?
+        error.code :
+        "NOTION_SYNC_FAILED";
+
     console.error("[CONTENT] Notion sync failed:", code);
 };
 
@@ -24,24 +25,15 @@ export const createPostContentCreationService = (
 {
     const runPostCreationTasks = ({ content }) =>
     {
-        const input =
-        {
-            userId: content.userId,
-            contentId: content._id
-        };
+        const input = { userId: content.userId, contentId: content._id };
 
         if (content.destinations?.ticktick?.enabled)
         {
-            void Promise.resolve()
-                .then(() => syncTickTick(input))
-                .catch(reportTickTickFailure);
+            void Promise.resolve().then(() => syncTickTick(input)).catch(reportTickTickFailure);
         }
-
         if (content.destinations?.notion?.enabled)
         {
-            void Promise.resolve()
-                .then(() => syncNotion(input))
-                .catch(reportNotionFailure);
+            void Promise.resolve().then(() => syncNotion(input)).catch(reportNotionFailure);
         }
     };
 

@@ -9,10 +9,8 @@ const createAppToken = (user) =>
         {
             secretExists: Boolean(secret),
             secretType: typeof secret,
-            secretLength:
-                typeof secret === "string"
-                    ? secret.length
-                    : 0
+            secretLength: typeof secret === "string" ?
+                secret.length : 0
         }
     );
 
@@ -30,8 +28,7 @@ const createAppToken = (user) =>
         },
         secret,
         {
-            expiresIn:
-                process.env.JWT_EXPIRES_IN || "365d"
+            expiresIn: process.env.JWT_EXPIRES_IN || "365d"
         }
     );
 };

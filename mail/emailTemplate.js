@@ -1,13 +1,11 @@
-export const weeklyEmailTemplate = (contents) => {
-
+export const weeklyEmailTemplate = (contents) =>
+{
     // ─── helpers ───────────────────────────────────────────────────────────
     const fmt = (dateStr) =>
         new Date(dateStr).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 
     const BG_IMAGE_URL = "https://res.cloudinary.com/ddior7stk/image/upload/v1776472734/background_ras8qi.jpg";
-    
     const LOGO_URL = "https://res.cloudinary.com/dlvsqylnq/image/upload/f_auto,q_auto/logo_dtqabu";
-
     // ─── article cards ─────────────────────────────────────────────────────
     const articleCards = contents.map((c, index) => `
 
@@ -135,9 +133,7 @@ export const weeklyEmailTemplate = (contents) => {
                                         ">${c.quiz.question}</p>
 
                                         <table cellpadding="0" cellspacing="0">
-                                            ${c.quiz.options.map((opt) => {
-                                                const isCorrect = opt === c.quiz.correctAnswer;
-                                                return `<tr>
+                                            ${c.quiz.options.map((opt) => { const isCorrect = opt === c.quiz.correctAnswer; return `<tr>
                                                     <td style="padding:4px 0;">
                                                         <span style="
                                                             display:block;
@@ -147,8 +143,7 @@ export const weeklyEmailTemplate = (contents) => {
                                                             font-weight:${isCorrect ? '600' : '400'};
                                                         ">${isCorrect ? '✓' : '○'}&nbsp;&nbsp;${opt}</span>
                                                     </td>
-                                                </tr>`;
-                                            }).join('')}
+                                                </tr>`; }).join('')}
                                         </table>
                                     </td>
                                 </tr>

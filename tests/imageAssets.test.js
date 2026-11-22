@@ -1,7 +1,8 @@
+import { imageIntent, validateImageMetadata } from "../validators/imageValidator.js";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { imageIntent, imageMetadata } from "../services/imageAssetService.js";
-import { imageSignature, validateImageMetadata, imageLimits } from "../services/imageConfig.js";
+import { imageMetadata } from "../services/imageAssetService.js";
+import { imageSignature, imageLimits } from "../services/imageConfig.js";
 import { createImageCleanupService } from "../services/imageCleanupService.js";
 import { createImageAssetService } from "../services/imageAssetService.js";
 import { imageStorageBudgets } from "../services/imageUsageService.js";

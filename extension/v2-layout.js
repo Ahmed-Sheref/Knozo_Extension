@@ -11,7 +11,7 @@
     };
     const panel = byId("panelSave");
     panel.classList.add("v2-capture");
-    const intro = make("div", "v2-intro", '<h1 id="captureHeading">Save your content</h1><p>Add or adjust the details, then choose where to save.</p>');
+    const intro = make("div", "v2-intro", '<h1 id="captureHeading">Save your content</h1>');
     const composition = make("div", "v2-composition");
     panel.prepend(composition);
     const editor = make("div", "v2-editor");
@@ -56,7 +56,7 @@
             choose.setAttribute("aria-describedby", error.id);
             destination.append(choose, error);
             fields.append(workspace, destination, make("div", "v2-field", '<label for="notionPageType">Page type</label><input id="notionPageType" class="v2-static-field" value="Standard page" readonly aria-describedby="notionFieldsHelp"/>'));
-            configuration.append(fields, make("p", "sr-only", 'Workspace is set by your Notion connection. The server creates standard pages; custom page types are not supported.'));
+            configuration.append(fields, make("p", "sr-only", 'Your Notion workspace and destination.'));
             configuration.lastChild.id = "notionFieldsHelp";
         }
         else
@@ -91,7 +91,7 @@
         }
         if (provider === "notion")
         {
-            configuration.append(make("div", "provider-tags", '<label for="notionTagInput">Notion tags</label><div id="notionTagChips"></div><input id="notionTagInput" placeholder="Add Notion tag" maxlength="60" aria-label="Notion manual tags"/>'));
+            configuration.append(make("div", "provider-tags", '<label for="notionTagInput">Tags</label><div class="tag-entry"><input id="notionTagInput" placeholder="Add a tag…" maxlength="60" aria-label="Notion manual tags"/><button id="addNotionTagBtn" class="v2-add-tag" type="button" aria-label="Add Notion tag">Add</button></div><div id="notionTagChips"></div>'));
             const imageOptions = make("div", "notion-image-options", '<label class="image-inclusion"><input type="checkbox" id="includeNotionImages" checked/> Include images</label>');
             imageOptions.id = "notionImageOptions";
             imageOptions.hidden = true;
@@ -125,29 +125,48 @@
         error.setAttribute("role", "alert");
         byId(field).after(error);
     }
-    const source = make("details", "v2-source", '<summary>Source · <bdi id="sourceHost">Add URL</bdi></summary>');
     const url = byId("url");
-    source.append(url.previousElementSibling, url);
-    source.addEventListener("toggle", () => { if (source.open) url.focus(); });
-    const sourceRow = make("div", "source-edit-row");
-    sourceRow.append(source);
-    const extras = make("div", "capture-extras");
-    extras.append(sourceRow, byId("imageAttachments"));
-    byId("captureEditor").append(extras);
-    const refreshSource = () =>
-    {
-        try
+    const sourceLabel = url.previousElementSibling;
+    sourceLabel.textContent = "Source";
+    sourceLabel.htmlFor = "url";
+    url.hidden = false;
+    url.setAttribute("aria-describedby", "urlError");
+    const sourceRow = make("div", "source-field");
+    const sourceError = make("p", "v2-field-error");
+    sourceError.id = "urlError";
+    sourceError.hidden = true;
+    sourceError.setAttribute("role", "alert");
+    sourceRow.append(sourceLabel, url, sourceError);
+    byId("captureEditor").append(sourceRow);
+    window.KnowviaSource = {
+        validate()
         {
-            byId("sourceHost").textContent = new URL(url.value).hostname;
-        }
-        catch
-        {
-            byId("sourceHost").textContent = url.value ? "Review URL" : "Add URL";
+            try
+            {
+                const parsed = url.value.trim() ? new URL(url.value.trim()) : null;
+                if (parsed && (!["http:", "https:", "chrome:", "edge:", "about:", "chrome-extension:"].includes(parsed.protocol) || parsed.username || parsed.password)) throw new Error();
+                sourceError.hidden = true;
+                url.removeAttribute("aria-invalid");
+                return true;
+            }
+            catch
+            {
+                sourceError.textContent = "Enter a valid URL without sign-in details.";
+                sourceError.hidden = false;
+                url.setAttribute("aria-invalid", "true");
+                url.focus();
+                return false;
+            }
         }
     };
-    url.addEventListener("input", refreshSource);
-
-    refreshSource();
+    url.addEventListener("input", () =>
+    {
+        sourceError.hidden = true;
+        url.removeAttribute("aria-invalid");
+    });
+    const extras = make("div", "capture-extras");
+    extras.append(byId("imageAttachments"));
+    byId("captureEditor").append(extras);
     for (const brand of document.querySelectorAll(".brand-lockup"))
     {
         brand.replaceChildren();
@@ -181,6 +200,80 @@
     settings.append(platformControls, resetControl);
     dialog.addEventListener("close", () => settings.append(platformControls, resetControl));
     byId("appFooter").append(byId("syncReceipt"));
+    // Animate the in-flow footer itself: flex layout continues reserving its
+    // current height throughout growth/shrink, rather than overlaying the form.
+    const footer = byId("appFooter");
+    let footerHeight = 0;
+    let footerAnimation = null;
+    let followSaveBottom = false;
+    const mainScroll = document.querySelector(".main-scroll");
+    // Layout changes and clearing a saved draft also emit scroll events.
+    // Only explicit user input should opt out of following this transition.
+    for (const event of ["wheel", "touchmove", "pointerdown"])
+        mainScroll.addEventListener(event, () => { followSaveBottom = false; }, { passive: true });
+    const footerObserver = new ResizeObserver(() =>
+    {
+        // The first save panel must have all of its space on the first paint.
+        // Animating the footer from its old height clips that panel's contents.
+        if (byId("statusBar").classList.contains("status-bar--saving"))
+        {
+            footerAnimation?.cancel();
+            footerAnimation = null;
+            footerHeight = footer.getBoundingClientRect().height;
+            if (byId("statusBar").dataset.anchorBottom !== undefined)
+                followSaveBottom = byId("statusBar").dataset.anchorBottom === "true";
+            if (byId("statusBar").dataset.anchorBottom === "true")
+            {
+                const scroll = document.querySelector(".main-scroll");
+                scroll.scrollTop = scroll.scrollHeight;
+            }
+            delete byId("statusBar").dataset.anchorBottom;
+            return;
+        }
+        if (footerAnimation) return;
+        const nextHeight = footer.getBoundingClientRect().height;
+        const previousHeight = footerHeight;
+        footerHeight = nextHeight;
+        const followTransition = followSaveBottom && footer.contains(byId("syncReceipt")) && !byId("syncReceipt").hidden;
+        if (followTransition) followSaveBottom = false;
+        const followBottom = () =>
+        {
+            const scroll = document.querySelector(".main-scroll");
+            scroll.scrollTop = scroll.scrollHeight;
+        };
+        if (!previousHeight || !nextHeight || Math.abs(nextHeight - previousHeight) < 1 || matchMedia("(prefers-reduced-motion: reduce)").matches)
+        {
+            if (followTransition) followBottom();
+            return;
+        }
+        footerAnimation = footer.animate([
+            { height: `${previousHeight}px` },
+            { height: `${nextHeight}px` }
+        ], { duration: 180, easing: "ease-out" });
+        const transition = footerAnimation;
+        if (followTransition)
+        {
+            const followFrame = () =>
+            {
+                if (footerAnimation !== transition) return;
+                followBottom();
+                requestAnimationFrame(followFrame);
+            };
+            followFrame();
+        }
+        footerAnimation.finished.catch(() => {}).then(() =>
+        {
+            if (footerAnimation !== transition) return;
+            if (followTransition) followBottom();
+            footerAnimation = null;
+        });
+    });
+    footerObserver.observe(footer);
+    window.addEventListener("pagehide", () =>
+    {
+        footerObserver.disconnect();
+        footerAnimation?.cancel();
+    }, { once: true });
     const previous = make("details", "previous-save", '<summary>Previous save · check status</summary>');
     previous.id = "previousSave";
     previous.hidden = true;
@@ -221,15 +314,20 @@
             renderNotionTags();
         }
     };
+    const addNotionTag = () =>
+    {
+        const value = byId("notionTagInput").value.trim();
+        if (!value || notionTags.length >= 30) return;
+        window.KnowviaProviderTags.restore([...notionTags, value]);
+        byId("notionTagInput").dispatchEvent(new Event("input", { bubbles: true }));
+        byId("notionTagInput").focus();
+    };
+    byId("addNotionTagBtn").addEventListener("click", addNotionTag);
     byId("notionTagInput").addEventListener("keydown", event =>
     {
         if (event.key !== "Enter") return;
         event.preventDefault();
-        const value = event.target.value.trim();
-        if (!value || notionTags.length >= 30) return;
-        window.KnowviaProviderTags.restore([...notionTags, value]);
-        event.target.value = "";
-        event.target.dispatchEvent(new Event("input", { bubbles: true }));
+        addNotionTag();
     });
     const tagsValue = document.querySelector(".tags-picker-value");
     const addTag = make("button", "v2-add-tag", "Add");
@@ -241,6 +339,7 @@
     const tagsLabel = byId("tagsFieldLabel");
     tagsLabel.before(tagsHeading);
     const tagEntry = make("div", "tag-entry");
+    byId("tagInput").placeholder = "Add a tag…";
     tagEntry.append(byId("tagInput"), addTag);
     tagsHeading.append(tagsLabel, tagEntry);
     const titleCount = make("span", "v2-title-count");
@@ -248,9 +347,9 @@
     const titleWrap = make("div", "v2-title-wrap");
     byId("title").before(titleWrap);
     titleWrap.append(byId("title"), titleCount);
+    titleWrap.after(byId("titleError"), sourceRow);
     const refresh = () =>
     {
-        refreshSource();
         window.KnowviaImages?.refresh(notionSelected);
         byId("retryProjectsBtn").hidden = !ticktickSelected || ticktickAccess !== "error";
         byId("retryProjectsBtn").disabled = projectsPending;

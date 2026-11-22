@@ -6,8 +6,8 @@ import { decryptProviderToken } from "../auth/providerTokenEncryption.js";
 // this resolver never copies, rotates, deletes, or writes provider tokens.
 export const getTickTickAccessToken = async (userId, legacyUser) =>
 {
-    const account = await ConnectedAccount.findOne({ userId, provider: "ticktick" })
-        .select("+encryptedAccessToken");
+    const account = await ConnectedAccount.findOne({ userId, provider: "ticktick" }).select("+encryptedAccessToken");
+
     // Phase-1 placeholder rows had no credentials and were ignored by legacy
     // readers. Preserve that behavior; only an active/encrypted row takes over.
     if (account && (account.connected || account.encryptedAccessToken))
@@ -19,12 +19,16 @@ export const getTickTickAccessToken = async (userId, legacyUser) =>
         if (account.encryptedAccessToken?.split(".")[1] !== account.tokenKeyId)
         {
             const error = new Error("Provider token could not be decrypted");
+
             error.statusCode = 503;
+
             throw error;
         }
-        return decryptProviderToken(account.encryptedAccessToken,
-            { userId, provider: "ticktick", tokenType: "access" });
+
+        return decryptProviderToken(account.encryptedAccessToken, { userId, provider: "ticktick", tokenType: "access" });
     }
+
     const user = legacyUser === undefined ? await User.findOne({ userId }) : legacyUser;
+
     return user?.tickTickConnected && user?.tickTickAccessToken ? user.tickTickAccessToken : null;
 };

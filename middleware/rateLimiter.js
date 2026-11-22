@@ -9,11 +9,12 @@ export const generalLimiter = rateLimit(
     // Polling must not consume either the general or OAuth request budget.
     skip: req => req.method === 'GET' && /^\/api\/v1\/content\/[^/]+\/sync-status\/?$/i.test(req.path),
     windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 100, 
-    message: {
-      status: 'error',
-      message: 'Too many requests from this IP, please try again later.',
-      retryAfter: '15 minutes'
+    max: 100,
+    message:
+    {
+        status: 'error',
+        message: 'Too many requests from this IP, please try again later.',
+        retryAfter: '15 minutes'
     },
     standardHeaders: true,
     legacyHeaders: false,
@@ -25,9 +26,9 @@ export const generalLimiter = rateLimit(
  */
 export const strictLimiter = rateLimit(
 {
-    windowMs: 15 * 60 * 1000, 
-    max: 20, 
-    message: 
+    windowMs: 15 * 60 * 1000,
+    max: 20,
+    message:
     {
         status: 'error',
         message: 'Too many requests from this IP, please try again later.',
@@ -43,9 +44,9 @@ export const strictLimiter = rateLimit(
  */
 export const authLimiter = rateLimit(
 {
-    windowMs: 15 * 60 * 1000, 
+    windowMs: 15 * 60 * 1000,
     max: 30,
-    message: 
+    message:
     {
         status: 'error',
         message: 'Too many authentication attempts, please try again later.',
@@ -63,7 +64,7 @@ export const apiLimiter = rateLimit(
 {
     windowMs: 15 * 60 * 1000,
     max: 200,
-    message: 
+    message:
     {
         status: 'error',
         message: 'API rate limit exceeded, please try again later.',
@@ -76,7 +77,11 @@ export const apiLimiter = rateLimit(
 // Read once during application setup. Existing exports remain available.
 export const installRateLimiting = (app, { enabled = process.env.RATE_LIMIT_ENABLED === 'true' } = {}) =>
 {
-    if (!enabled) return;
+    if (!enabled)
+    {
+        return;
+    }
+
     app.use(generalLimiter);
     app.use([
         '/api/v1/ticktick',

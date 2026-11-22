@@ -6,6 +6,19 @@ avoid case-only renames on Windows.
 
 ## Folder responsibilities
 
+Backend JavaScript uses four spaces for indentation and opening braces on their
+own line for functions and control-flow blocks. Keep imports and small objects or
+destructured parameters on one line when they fit comfortably. Expand long
+objects and queries, use explicit blocks for conditions, and prefer `if`/`else`
+over nested ternaries. Keep short, readable expressions concise and separate
+logical steps with a single blank line.
+
+Run `npm run format:backend` to apply these conventions or
+`npm run format:backend:check` to check them. The formatter checks the JavaScript
+syntax tree before writing each file, allowing only layout changes, control-flow
+braces, and explicit returns for arrow functions that return objects. Browser
+extension files, generated bundles, and test fixtures are outside its scope.
+
 | Location | Responsibility | Keep out |
 | --- | --- | --- |
 | `Server.js` | Connect MongoDB, start workers, listen for HTTP | Request handling and provider operations |
@@ -27,6 +40,22 @@ avoid case-only renames on Windows.
 | `tests/`, `scripts/` | Automated checks, fixtures and maintenance tooling | Runtime application features |
 | `extension/` | Browser extension client | Backend services and secrets |
 | `docs/` | Design notes and implementation reports | Executable runtime code |
+
+### Validation boundaries
+
+`validators/contentValidator.js`, `validators/imageValidator.js`, and
+`validators/notionValidator.js` check input shape and local value constraints.
+Invalid input throws an error carrying its existing HTTP status and message;
+services call these validators directly. Notion ID and URL helpers return a
+normalized value or `null` for callers that need to filter optional metadata.
+
+`integrations/notion/notionDestinationValidation.js` checks provider search and
+resource responses, validates destination schemas, and normalizes provider
+metadata. It performs no network or database operations.
+
+Services retain checks that depend on application state: ownership, connected
+accounts, changed destinations, quotas, and atomic image claims. These checks
+stay alongside their lookups and transactions so their ordering remains explicit.
 
 ## Saving content
 

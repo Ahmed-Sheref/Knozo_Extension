@@ -133,6 +133,7 @@ let activeProjectSuggestionIndex = -1;
 let ticktickAccess = "checking";
 let authPending = false;
 let savePending = false;
+let providerSavePending = false;
 let capturePending = false;
 let preferencesLoaded = false;
 let connectionsPending = false;
@@ -155,7 +156,14 @@ const syncUI = KnowviaSync.create({
     },
     readLocal: async key => (await storageGet([key]))[key],
     writeLocal: (key, value) => storageSet({ [key]: value }),
-    isBlocked: () => savePending || authPending
+    isBlocked: () => savePending || authPending,
+    onProgress: pending =>
+    {
+        const wasPending = providerSavePending;
+        providerSavePending = pending;
+        if (wasPending && !pending && !savePending) delete el.saveArticleBtn.dataset.state;
+        updateSaveAvailability();
+    }
 });
 function renderDestinationSelection()
 {
@@ -210,7 +218,7 @@ const notionUI = KnowviaNotion.create({
 
 function setSaveButtonLabel(label)
 {
-    el.saveButtonLabel.textContent = label;
+    if (el.saveButtonLabel.textContent !== label) el.saveButtonLabel.textContent = label;
     el.saveArticleBtn?.querySelector(".save-icon use")?.setAttribute("href", label === "Capture saved" ? "#icon-check" : "#icon-download");
 }
 
@@ -223,9 +231,18 @@ function defaultSaveLabel()
 
 function updateSaveAvailability()
 {
-    if (el.saveArticleBtn) el.saveArticleBtn.disabled = savePending || capturePending || authPending || notionSelectionPending || (ticktickSelected && ticktickAccess === "checking") ||
+    if (el.saveArticleBtn) el.saveArticleBtn.disabled = savePending || providerSavePending || capturePending || authPending || notionSelectionPending || (ticktickSelected && ticktickAccess === "checking") ||
         (el.saveArticleBtn.dataset.committed === "true" && !el.title.value.trim() && !el.rawText.value.trim());
-    if (el.saveButtonLabel && !savePending && el.saveArticleBtn.dataset.state !== "success") setSaveButtonLabel(defaultSaveLabel());
+    if (providerSavePending && !savePending)
+    {
+        setSaveButtonLabel("Finishing save…");
+        el.saveArticleBtn.setAttribute("aria-busy", "true");
+    }
+    else if (!savePending)
+    {
+        el.saveArticleBtn.removeAttribute("aria-busy");
+        if (el.saveButtonLabel && el.saveArticleBtn.dataset.state !== "success") setSaveButtonLabel(defaultSaveLabel());
+    }
     window.KnowviaV2?.refresh();
 }
 
@@ -411,8 +428,7 @@ function setStatus(message, type = "info")
 
     if (el.statusText)
     {
-        el.statusText.textContent =
-            normalizedMessage;
+        if (el.statusText.textContent !== normalizedMessage) el.statusText.textContent = normalizedMessage;
     }
     else
     {
@@ -420,17 +436,23 @@ function setStatus(message, type = "info")
             normalizedMessage;
     }
 
+    const primarySaving = type === "loading" && savePending;
+    if (primarySaving && !el.statusBar.classList.contains("status-bar--saving"))
+        el.statusBar.dataset.anchorBottom = String(el.mainScroll.scrollHeight - el.mainScroll.clientHeight - el.mainScroll.scrollTop <= 1);
     el.statusBar.className =
         `status-bar status-bar--${type}`;
+    el.statusBar.classList.toggle("status-bar--saving", primarySaving);
+    el.statusBar.querySelector(".sync-primary-step").hidden = !primarySaving;
 
     const statusGlyph = type === "success" ? "check" : type === "loading" ? "refresh" : ["danger", "warning"].includes(type) ? "alert" : "info";
     el.statusBar.querySelector(".status-icon use")?.setAttribute("href", `#icon-${statusGlyph}`);
     el.statusBar.title =
-        normalizedMessage;
+        primarySaving ? "" : normalizedMessage;
     if (el.statusTitle)
     {
-        el.statusTitle.textContent = type === "info" ? "Ready to save" : "";
-        el.statusTitle.hidden = type !== "info";
+        const title = primarySaving ? "Saving capture" : type === "info" ? "Ready to save" : "";
+        if (el.statusTitle.textContent !== title) el.statusTitle.textContent = title;
+        el.statusTitle.hidden = type !== "info" && !primarySaving;
     }
     window.KnowviaV2?.refresh();
 }
@@ -2398,7 +2420,8 @@ function connectTickTick()
 
 async function saveArticle()
 {
-    if (savePending || capturePending || authPending || notionSelectionPending || document.querySelector("dialog[open]") || (ticktickSelected && ticktickAccess === "checking")) return;
+    if (savePending || providerSavePending || capturePending || authPending || notionSelectionPending || document.querySelector("dialog[open]") || (ticktickSelected && ticktickAccess === "checking")) return;
+    if (!KnowviaSource.validate()) return;
     savePending = true;
     const button = el.saveArticleBtn;
     const controls = [...el.panelSave.querySelectorAll("input, textarea, button")];
@@ -2473,7 +2496,7 @@ async function saveArticle()
         }
         clearTimeout(draftTimer);
         button.disabled = true;
-        setSaveButtonLabel("Saving your capture…");
+        setSaveButtonLabel("Saving…");
         button.setAttribute("aria-busy", "true");
         delete button.dataset.state;
         controls.forEach(control =>
@@ -2493,12 +2516,12 @@ async function saveArticle()
         };
         if (window.KnowviaImages.count())
         {
-            setSaveButtonLabel("Uploading images…");
+            setSaveButtonLabel("Saving…");
             setStatus("Uploading images…", "loading");
         }
         const images = await window.KnowviaImages.prepare({ request: apiFetch, identity: JSON.stringify(saveIdentity), verifyIdentity, notion: notionSelected });
         if (images) payload.images = images;
-        setSaveButtonLabel("Saving to Knowvia…");
+        setSaveButtonLabel("Saving…");
         setStatus("Saving to Knowvia…", "loading");
         await verifyIdentity();
         const result = await apiFetch("/content",
@@ -2512,15 +2535,14 @@ async function saveArticle()
         if (result?.status !== "success" || !/^[a-f0-9]{24}$/i.test(String(result.data?.content?._id || "")))
             throw new Error("The save could not be confirmed. Check your content before retrying.");
         saved = true;
+        providerSavePending = Boolean(payload.destinations.ticktick?.enabled || payload.destinations.notion?.enabled);
         button.dataset.committed = "true";
         setSaveButtonLabel("Capture saved");
         button.dataset.state = "success";
         setStatus("Saved to Knowvia.", "success");
-        // Local receipt persistence and provider GETs must not own the Save spinner.
-        void syncUI.saved(String(result.data.content._id), payload.destinations,
-            result.data.content.imageRetention === true && result.data.content.images?.length > 0, result.data.syncStatus).catch(() => {});
+        // The receipt owns provider progress; persistence still returns independently.
+        void syncUI.saved(String(result.data.content._id), payload.destinations, result.data.syncStatus).catch(() => {});
         void storageSet({ knowvia_capture_draft: null }).catch(() => {});
-        document.querySelector(".v2-source").open = false;
         el.title.value = "";
         el.url.value = "";
         el.rawText.value = "";
@@ -2555,10 +2577,10 @@ async function saveArticle()
         });
         updateSaveAvailability();
         notionUI.setBlocked(authPending);
-        button.removeAttribute("aria-busy");
+        if (!providerSavePending) button.removeAttribute("aria-busy");
         if (saved) setTimeout(() =>
         {
-            if (!savePending)
+            if (!savePending && !providerSavePending)
             {
                 delete button.dataset.state;
                 setSaveButtonLabel(defaultSaveLabel());
@@ -2578,7 +2600,6 @@ async function refreshPageData()
     updateSaveAvailability();
     setStatus("Reading your capture…", "loading");
     const showCapture = (title, url, text) => {
-        document.querySelector(".v2-source").open = false;
         el.title.value = title || "";
         el.url.value = url || "";
         el.rawText.value = text || "";

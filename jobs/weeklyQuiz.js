@@ -15,7 +15,6 @@ export const startWeeklyQuizCron = () =>
             console.error("[QUIZ] Weekly quiz job failed:", error.message);
         }
     });
-
     console.log("[QUIZ] Weekly quiz cron started");
 };
 

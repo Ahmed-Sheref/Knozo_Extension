@@ -6,7 +6,9 @@
   "scripts": {
     "test": "node --test",
     "start": "node Server.js",
-    "dev": "nodemon Server.js"
+    "dev": "nodemon Server.js",
+    "format:backend": "node scripts/format-backend.mjs",
+    "format:backend:check": "node scripts/format-backend.mjs --check"
   },
   "keywords": [],
   "author": "Ahmed_Sheref",
@@ -33,5 +35,9 @@
     "path": "^0.12.7",
     "swagger-jsdoc": "^6.2.8",
     "swagger-ui-express": "^5.0.1"
+  },
+  "devDependencies": {
+    "acorn": "^8.19.0",
+    "js-beautify": "^1.15.4"
   }
 }

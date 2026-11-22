@@ -172,7 +172,7 @@ try {
         assert.equal(await page.locator("#panelSettings").isVisible(), false);
         assert.match(await page.locator("#title").inputValue(), /calmer reading workflow/);
         assert.match(await page.locator("#rawText").inputValue(), /Give useful ideas/);
-        assert.equal(await page.locator("#sourceHost").textContent(), "example.com");
+        assert.equal(await page.locator("#url").inputValue(), "https://example.com/reading");
         assert.equal(await page.locator("#ticktickStatusSecondary").textContent(), "Connected");
         assert.equal(await page.locator("#captureCount").textContent(), "131 characters");
         assert.equal(await page.locator("#saveButtonLabel").textContent(), "Save capture");
@@ -529,11 +529,10 @@ try {
             assert.equal(request.body.destinations.ticktick.enabled, tick);
             assert.equal(request.body.destinations.notion.enabled, notion);
             assert.equal(Object.hasOwn(request.body, "ticktickOptions"), tick);
-            assert.equal(await p.locator("#ticktickSyncState").textContent(), tick ? "TickTick ✓" : "Not requested");
-            assert.equal(await p.locator("#notionSyncState").textContent(), notion ? "Notion ✓" : "Not requested");
+            assert.equal(await p.locator("#ticktickSyncState").textContent(), tick ? "Synchronized" : "Not requested");
+            assert.equal(await p.locator("#notionSyncState").textContent(), notion ? "Synchronized" : "Not requested");
             assert.equal(await p.evaluate(() => fixture.requests.filter(request => request.method === "POST" && request.route.includes("/sync/")).length), 0);
             if (notion) {
-                await p.locator("#savedContentActions summary").click();
                 await p.locator("#openConfirmedNotionBtn").click();
                 assert.deepEqual(await p.evaluate(() => fixture.openedTabs), ["https://www.notion.so/provider-confirmed-capture"]);
             }
@@ -550,11 +549,11 @@ try {
         await p.locator("#notionDestination").click();
         await p.evaluate(() => { fixture.syncStates = { ticktick: { requested: false, status: "not_requested", retryable: false }, notion: { requested: true, status: "pending", retryable: false } }; });
         await p.locator("#saveArticleBtn").click();
-        await p.waitForFunction(() => document.getElementById("notionSyncState").textContent === "Notion · Saving…");
+        await p.waitForFunction(() => document.getElementById("notionSyncState").textContent === "In progress");
         assert.equal(await p.locator("#notionSyncRetry").isVisible(), false);
         await p.evaluate(() => { fixture.syncStates.notion = { requested: true, status: "uncertain", retryable: false }; });
         await p.locator("#refreshSyncStatusBtn").click();
-        await p.waitForFunction(() => document.getElementById("notionSyncState").textContent === "Couldn't confirm status");
+        await p.waitForFunction(() => document.getElementById("notionSyncState").textContent === "Needs review");
         assert.equal(await p.locator("#notionSyncRetry").isVisible(), false);
         assert.equal(await p.evaluate(() => fixture.requests.filter(r => r.method === "POST" && r.route.includes("/sync/")).length), 0);
         await p.evaluate(() => { fixture.syncStates.notion = { requested: true, status: "failed", retryable: true }; });
@@ -894,15 +893,14 @@ try {
         await p.locator("#title").fill("Edited title");
         await p.locator("#rawText").fill("Complete edited original article.");
         assert.equal(await p.locator("#titleCount").textContent(), "12/500");
-        await p.locator(".v2-source summary").click();
-        assert.equal(await p.evaluate(() => document.activeElement.id), "url");
         await p.locator("#url").fill("https://example.com/edited");
         await p.screenshot({path:path.join(output,"ux-edit-source.png")});
         await p.locator("#notionDestination").click();
         await p.evaluate(() => { fixture.syncReadDelay=2000; });
         await p.locator("#saveArticleBtn").click();
         await p.waitForFunction(() => document.getElementById("statusText").textContent === "Saved to Knowvia.");
-        await p.waitForFunction(() => document.getElementById("saveArticleBtn").getAttribute("aria-busy") !== "true", {timeout:1000});
+        assert.equal(await p.locator('#saveArticleBtn').getAttribute('aria-busy'),'true');
+        await p.waitForFunction(() => document.getElementById("saveArticleBtn").getAttribute("aria-busy") !== "true");
         const saved = await p.evaluate(() => fixture.requests.filter(r=>r.route==="/content").at(-1).body);
         assert.equal(saved.title,"Edited title");assert.equal(saved.rawText,"Complete edited original article.");
         assert.equal(saved.url,"https://example.com/edited");
@@ -963,7 +961,7 @@ try {
         await ap.locator('#chooseImagesBtn').click();
         await (await chooser).setFiles([file('One.png'),file('Two.png')]);
         await ap.waitForFunction(() => document.querySelectorAll('#imageGrid img').length===2);
-        assert.equal(await ap.locator('#imageCount').textContent(),'(2)');
+        assert.equal(await ap.locator('#imageCount').textContent(),'2 / 6');
         assert.equal(await ap.locator('#retainImages').count(),0);
         await ap.screenshot({path:path.join(output,'images-device-multiple.png')});
         await ap.getByRole('button',{name:'Remove image One.png',exact:true}).click();
@@ -972,7 +970,7 @@ try {
     });
     await check("clipboard event adds images; ordinary text keeps native paste behavior", async () => {
         await ap.locator('#imageAttachments').evaluate((area,bytes)=>{
-            const data=new DataTransfer();data.items.add(new File([new Uint8Array(bytes)],'Clipboard.png',{type:'image/png'}));
+            const data=new DataTransfer();data.items.add(new File([new Uint8Array(bytes)],'Clipboard.png',{type:'image/png',lastModified:1234}));
             area.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));
         },[...png]);
         await ap.waitForFunction(()=>document.querySelectorAll('#imageGrid img').length===2);
@@ -983,8 +981,15 @@ try {
         });
         assert.equal(prevented,false);
         assert.equal(await ap.locator('#imageGrid img').count(),2);
+        await ap.locator('#imageAttachments').evaluate(async(area,bytes)=>{
+            const data=new DataTransfer();data.items.add(new File([new Uint8Array(bytes)],'Clipboard.png',{type:'image/png',lastModified:1234}));
+            area.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));
+            await new Promise(resolve=>requestAnimationFrame(resolve));
+        },[...png]);
+        assert.equal(await ap.locator('#imageGrid img').count(),2);
         await ap.screenshot({path:path.join(output,'images-clipboard.png')});
-        assert.equal(await ap.locator('#pasteImageBtn').count(),0);
+        await ap.locator('#pasteImageBtn').click();
+        await ap.waitForFunction(()=>document.getElementById('imageError').textContent.includes('Ctrl+V'));
     });
     await check("invalid, corrupt, and oversized images preserve text and earlier selections", async () => {
         const title=await ap.locator('#title').inputValue(), text=await ap.locator('#rawText').inputValue();
@@ -1006,7 +1011,7 @@ try {
     });
     await check("six-image limit accepts valid files within a mixed batch without losing previews", async () => {
         await ap.locator('#imageFileInput').setInputFiles([file('3.png'),{name:'No.svg',mimeType:'image/svg+xml',buffer:Buffer.from('<svg/>')},file('4.png'),file('5.png'),file('6.png'),file('7.png')]);
-        await ap.waitForFunction(()=>document.getElementById('imageCount').textContent==='(6)');
+        await ap.waitForFunction(()=>document.getElementById('imageCount').textContent==='6 / 6');
         assert.match(await ap.locator('#imageError').textContent(),/up to 6 images/);
         await ap.locator('#title').fill('Images stay while editing');
         await ap.locator('#rawText').fill('Mixed English and عربي notes.');
@@ -1060,7 +1065,7 @@ try {
             fixture.syncStates={ticktick:{requested:false,status:'not_requested',retryable:false},notion:{requested:true,status:'pending',retryable:false}};
             await syncUI.saved('aaaaaaaaaaaaaaaaaaaaaaaa',{ticktick:{enabled:false},notion:{enabled:true}});
         });
-        await lp.waitForFunction(()=>document.getElementById('notionSyncState').textContent==='Notion · Saving…');
+        await lp.waitForFunction(()=>document.getElementById('notionSyncState').textContent==='In progress');
         const before=await lp.evaluate(()=>fixture.requests.filter(r=>r.route.endsWith('/sync-status')).length);
         await lp.evaluate(()=>{
             fixture.syncReadDelay=300;
@@ -1074,7 +1079,7 @@ try {
     await check("uncertain provider writes stay unrepeatable even if a stale retry flag is present", async () => {
         await lp.evaluate(()=>{fixture.syncStates.notion={requested:true,status:'uncertain',retryable:true};fixture.syncReadDelay=0;});
         await lp.locator('#refreshSyncStatusBtn').click();
-        await lp.waitForFunction(()=>document.getElementById('notionSyncState').textContent==="Couldn't confirm status");
+        await lp.waitForFunction(()=>document.getElementById('notionSyncState').textContent==="Needs review");
         assert.equal(await lp.locator('#notionSyncRetry').isVisible(),false);
         await lp.evaluate(()=>document.getElementById('notionSyncRetry').click());
         assert.equal(await lp.evaluate(()=>fixture.requests.filter(r=>r.method==='POST').length),0);
@@ -1109,7 +1114,12 @@ try {
             await p.screenshot({path:path.join(output,`repair-config-${width}.png`)});
             await p.evaluate(async()=>{fixture.syncReadError=true;await syncUI.saved('aaaaaaaaaaaaaaaaaaaaaaaa',{ticktick:{enabled:true},notion:{enabled:false}});});
             await p.waitForFunction(()=>document.getElementById('syncReceiptDetail').textContent.includes('unavailable'));
-            const confirmation=await p.locator('.primary-save-result').boundingBox(),footer=await p.locator('#appFooter').boundingBox();
+            await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+            await p.waitForFunction(()=>!document.getAnimations().some(a=>a.effect?.target?.id==='appFooter'&&a.playState==='running'));
+            const {confirmation,footer}=await p.evaluate(()=>{
+                const rect=selector=>{const r=document.querySelector(selector).getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};};
+                return {confirmation:rect('.primary-save-result'),footer:rect('#appFooter')};
+            });
             assert.ok(confirmation.x>=0 && confirmation.x+confirmation.width<=width);
             assert.ok(confirmation.y>=footer.y && confirmation.y+confirmation.height<=footer.y+footer.height);
             assert.ok(footer.y+footer.height<=height);
@@ -1126,8 +1136,8 @@ try {
     await check("single connected tag entry and retired AI values retain the existing contract",async()=>{
         const p=preservedAi.page;
         assert.equal(await p.locator('.v2-ticktick-ai').count(),0);
-        assert.equal(await p.locator('.tag-entry input').count(),1);
-        assert.equal(await p.locator('.tag-entry button').count(),1);
+        assert.equal(await p.locator('.tag-entry input').count(),2);
+        assert.equal(await p.locator('.tag-entry button').count(),2);
         await p.locator('#tagInput').fill('Focus');await p.locator('#addTagBtn').click();
         await p.locator('#tagInput').fill('Focus');await p.locator('#tagInput').press('Enter');
         assert.equal(await p.locator('#selectedTagsContainer .tag-chip').count(),1);
@@ -1148,20 +1158,20 @@ try {
     const tickFeedback=await popup({width:400,height:800});
     await check("TickTick feedback separates confirmed saving, failure, uncertainty and failed lookup",async()=>{
         const p=tickFeedback.page;
-        for(const [status,retryable,expected] of [['pending',false,'TickTick · Saving…'],['synced',false,'TickTick ✓'],['failed',true,"Couldn't save"],['uncertain',false,"Couldn't confirm status"]]){
+        for(const [status,retryable,expected] of [['pending',false,'In progress'],['synced',false,'Synchronized'],['failed',true,"Failed"],['uncertain',false,"Needs review"]]){
             await p.evaluate(async({status,retryable})=>{
                 fixture.syncStates={ticktick:{requested:true,status,retryable},notion:{requested:false,status:'not_requested',retryable:false}};
                 await syncUI.saved('aaaaaaaaaaaaaaaaaaaaaaaa',{ticktick:{enabled:true},notion:{enabled:false}});
             },{status,retryable});
             await p.waitForFunction(expected=>document.getElementById('ticktickSyncState').textContent===expected,expected);
-            assert.equal(await p.locator('.primary-save-result').textContent(),'Knowvia ✓');
+            assert.equal(await p.locator('.primary-save-result').textContent(),'Synchronized');
             assert.equal(await p.locator('#notionSyncRow').isVisible(),false);
             assert.equal(await p.locator('#ticktickSyncRetry').isVisible(),retryable);
             if(retryable) assert.equal(await p.locator('#refreshSyncStatusBtn').isVisible(),false);
             await p.screenshot({path:path.join(output,`final-ticktick-${status}.png`)});
         }
         await p.evaluate(async()=>{fixture.syncReadError=true;await syncUI.saved('aaaaaaaaaaaaaaaaaaaaaaaa',{ticktick:{enabled:true},notion:{enabled:false}});});
-        await p.waitForFunction(()=>document.getElementById('ticktickSyncState').textContent==='TickTick · Saving…');
+        await p.waitForFunction(()=>document.getElementById('ticktickSyncState').textContent==='Queued');
         assert.equal(await p.locator('#syncReceiptDetail').isVisible(),true);
         assert.equal(await p.locator('#ticktickSyncRetry').isVisible(),false);
         assert.equal(await p.locator('#refreshSyncStatusBtn').isVisible(),true);
@@ -1175,14 +1185,14 @@ try {
         const p=confirmedThenOffline.page;
         await p.evaluate(async()=>{
             fixture.syncReadError=true;
-            await syncUI.saved('aaaaaaaaaaaaaaaaaaaaaaaa',{ticktick:{enabled:true},notion:{enabled:true}},true,{
+            await syncUI.saved('aaaaaaaaaaaaaaaaaaaaaaaa',{ticktick:{enabled:true},notion:{enabled:true}},{
                 contentId:'aaaaaaaaaaaaaaaaaaaaaaaa',ticktick:{requested:true,status:'synced',retryable:false,taskId:'confirmed-task'},
                 notion:{requested:true,status:'partial',retryable:true,textStatus:'synced',imageStatus:'failed'}
             });
         });
         await p.waitForFunction(()=>document.getElementById('syncReceiptDetail').textContent.includes('unavailable'));
-        assert.equal(await p.locator('#ticktickSyncState').textContent(),'TickTick ✓');
-        assert.equal(await p.locator('#notionSyncState').textContent(),'Text saved · images need attention');
+        assert.equal(await p.locator('#ticktickSyncState').textContent(),'Synchronized');
+        assert.equal(await p.locator('#notionSyncState').textContent(),'Partly saved · images need attention');
         assert.equal(await p.locator('.image-save-result').count(),0);
         assert.equal(await p.locator('#notionSyncRetry').isVisible(),false);
         await p.evaluate(()=>{
@@ -1191,7 +1201,7 @@ try {
                 notion:{requested:true,status:'synced',retryable:false,textStatus:'synced',imageStatus:'synced'}};
         });
         await p.locator('#refreshSyncStatusBtn').click();
-        await p.waitForFunction(()=>document.getElementById('notionSyncState').textContent==='Notion ✓');
+        await p.waitForFunction(()=>document.getElementById('notionSyncState').textContent==='Synchronized');
         assert.deepEqual(confirmedThenOffline.errors,[]);
     });
     await confirmedThenOffline.page.close();
@@ -1245,27 +1255,28 @@ try {
         const p=recoveringReceipt.page;
         await p.evaluate(async()=>{
             fixture.syncReadError=true;
-            await syncUI.saved('aaaaaaaaaaaaaaaaaaaaaaaa',{ticktick:{enabled:true},notion:{enabled:true}},false,{
+            await syncUI.saved('aaaaaaaaaaaaaaaaaaaaaaaa',{ticktick:{enabled:true},notion:{enabled:true}},{
                 contentId:'aaaaaaaaaaaaaaaaaaaaaaaa',ticktick:{requested:true,status:'queued',retryable:false},notion:{requested:true,status:'queued',retryable:false}
             });
         });
         await p.waitForFunction(()=>document.getElementById('syncReceiptDetail').textContent.includes('unavailable'));
-        assert.equal(await p.locator('#ticktickSyncState').textContent(),'TickTick · Saving…');
-        assert.equal(await p.locator('#notionSyncState').textContent(),'Notion · Saving…');
+        assert.equal(await p.locator('#ticktickSyncState').textContent(),'Queued');
+        assert.equal(await p.locator('#notionSyncState').textContent(),'Queued');
+        assert.equal(await p.locator('#saveArticleBtn').getAttribute('aria-busy'),'true');
         await p.evaluate(()=>{
             fixture.syncReadError=false;
             fixture.syncStates={ticktick:{requested:true,status:'synced',retryable:false},notion:{requested:true,status:'failed',retryable:true}};
         });
         await p.locator('#refreshSyncStatusBtn').click();
-        await p.waitForFunction(()=>document.getElementById('ticktickSyncState').textContent==='TickTick ✓');
-        assert.equal(await p.locator('#notionSyncState').textContent(),"Couldn't save");
+        await p.waitForFunction(()=>document.getElementById('ticktickSyncState').textContent==='Synchronized');
+        assert.equal(await p.locator('#notionSyncState').textContent(),"Failed");
         assert.equal(await p.locator('#notionSyncRetry').isVisible(),true);
         await p.evaluate(()=>{fixture.syncStates.notion={requested:true,status:'synced',retryable:false};});
         await p.locator('#refreshSyncStatusBtn').click();
-        await p.waitForFunction(()=>document.getElementById('notionSyncState').textContent==='Notion ✓');
+        await p.waitForFunction(()=>document.getElementById('notionSyncState').textContent==='Synchronized');
         assert.equal(await p.locator('#refreshSyncStatusBtn').isVisible(),false);
-        assert.equal(await p.locator('#ticktickSyncRow > span').first().isVisible(),false);
-        assert.equal(await p.locator('#notionSyncRow > span').first().isVisible(),false);
+        assert.equal(await p.locator('#ticktickSyncRow .sync-step-name').isVisible(),true);
+        assert.equal(await p.locator('#notionSyncRow .sync-step-name').isVisible(),true);
         assert.equal(await p.evaluate(()=>fixture.requests.some(r=>r.route.includes('/sync/') && r.method==='POST')),false);
         assert.deepEqual(recoveringReceipt.errors,[]);
     });
@@ -1301,7 +1312,7 @@ try {
             fixture.syncStates={ticktick:{requested:true,status:'pending',retryable:false},notion:{requested:true,status:'pending',retryable:false,textStatus:'synced',imageStatus:'pending'}};
             await syncUI.saved('aaaaaaaaaaaaaaaaaaaaaaaa',{ticktick:{enabled:true},notion:{enabled:true}});
         });
-        await p.waitForFunction(()=>document.getElementById('notionSyncState').textContent.includes('sending images'));
+        await p.waitForFunction(()=>document.getElementById('notionSyncState').textContent.includes('In progress · images'));
         assert.match(await p.locator('#syncProgressHeading').textContent(),/Syncing/);
         assert.equal(await p.locator('#openConfirmedTickTickBtn').isVisible(),false);
         assert.equal(await p.locator('#openConfirmedNotionBtn').isVisible(),false);
@@ -1312,17 +1323,362 @@ try {
         await p.evaluate(()=>{fixture.syncStates.ticktick={requested:true,status:'synced',retryable:false,taskId:'confirmed-task'};});
         await p.locator('#refreshSyncStatusBtn').click();
         await p.waitForFunction(()=>document.getElementById('syncProgressHeading').textContent==='Saved successfully');
-        await p.locator('#savedContentActions summary').click();
         await p.locator('#openConfirmedTickTickBtn').click();
         assert.ok((await p.evaluate(()=>fixture.openedTabs)).includes('https://ticktick.com/webapp/'));
         await p.screenshot({path:path.join(output,'integrated-destination-menu.png')});
-        await p.locator('#savedContentActions').press('Escape');
-        assert.equal(await p.locator('#savedContentActions').getAttribute('open'),null);
         assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
         await p.screenshot({path:path.join(output,'final-progress-complete.png')});
         assert.deepEqual(stagedProgress.errors,[]);
     });
     await stagedProgress.page.close();
+
+    for (const theme of ['light','dark']) {
+        const visual=await popup({width:1270,height:889,theme,notionSelected:true});
+        await check(`${theme}: receipt states, direct actions and reduced-motion progress`,async()=>{
+            const p=visual.page;
+            await p.screenshot({path:path.join(output,`polish-${theme}-idle.png`)});
+            await p.evaluate(()=>{fixture.delay=700;saveArticle();});
+            await p.waitForFunction(()=>document.getElementById('statusText').textContent==='Saving to Knowvia…');
+            assert.equal(await p.locator('#syncReceipt').isVisible(),false);
+            await p.screenshot({path:path.join(output,`polish-${theme}-saving.png`)});
+            await p.waitForFunction(()=>!document.getElementById('syncReceipt').hidden);
+            for(const status of ['queued','pending','partial','synced','uncertain']) {
+                await p.evaluate(async status=>{
+                    fixture.delay=0;
+                    fixture.syncStates={ticktick:{requested:true,status,retryable:status==='partial',taskId:'confirmed-task'},notion:{requested:true,status,retryable:status==='partial',pageUrl:'https://www.notion.so/provider-confirmed-capture'}};
+                    await syncUI.saved('aaaaaaaaaaaaaaaaaaaaaaaa',{ticktick:{enabled:true},notion:{enabled:true}});
+                },status);
+                assert.equal(await p.locator('#savedContentActions').count(),0);
+                for(const provider of ['notion','ticktick']) {
+                    const selector=`#${provider}SyncRow`;
+                    const animation=await p.locator(selector).evaluate(el=>getComputedStyle(el,'::after').animationName);
+                    assert.equal(animation==='sync-glide',status==='pending');
+                    const action=p.locator(`${selector} #openConfirmed${provider==='notion'?'Notion':'TickTick'}Btn`);
+                    assert.equal(await action.isVisible(),status==='synced');
+                }
+                assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+                await p.screenshot({path:path.join(output,`polish-${theme}-${status}.png`)});
+            }
+            await p.emulateMedia({reducedMotion:'reduce'});
+            await p.evaluate(async()=>{fixture.syncStates.ticktick.status='pending';await syncUI.saved('aaaaaaaaaaaaaaaaaaaaaaaa',{ticktick:{enabled:true},notion:{enabled:true}});});
+            assert.equal(await p.locator('#ticktickSyncRow').evaluate(el=>getComputedStyle(el,'::after').animationName),'none');
+            assert.deepEqual(visual.errors,[]);
+        });
+        await visual.page.close();
+    }
+
+    for(const theme of ['light','dark']) for(const size of [{width:1270,height:889},{width:1000,height:650},{width:400,height:600},{width:320,height:360}]) {
+        const sample=await popup({...size,theme,notionSelected:true});
+        await check(`${theme} ${size.width}x${size.height}: in-flow footer, aligned actions and bounded receipt`,async()=>{
+            const p=sample.page;
+            const settle=async()=>{
+                await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+                await p.waitForFunction(()=>!document.getAnimations().some(a=>a.effect?.target?.id==='appFooter'&&a.playState==='running'));
+            };
+            for(const status of ['pending','partial','uncertain','synced']) {
+                await p.evaluate(async status=>{
+                    fixture.syncStates={ticktick:{requested:true,status,retryable:status==='partial',taskId:'confirmed-task'},notion:{requested:true,status,retryable:status==='partial',pageUrl:'https://www.notion.so/provider-confirmed-capture'}};
+                    await syncUI.saved('aaaaaaaaaaaaaaaaaaaaaaaa',{ticktick:{enabled:true},notion:{enabled:true}});
+                },status);
+                // Check the space reservation during the resize, not just its end.
+                await p.evaluate(async()=>{
+                    for(let frame=0;frame<14;frame++) {
+                        const main=document.querySelector('.main-scroll').getBoundingClientRect();
+                        const footer=document.getElementById('appFooter').getBoundingClientRect();
+                        if(main.bottom>footer.top+.5 || footer.bottom>innerHeight+.5) throw new Error('Footer overlaps the form during resize');
+                        await new Promise(requestAnimationFrame);
+                    }
+                });
+                await settle();
+                const geometry=await p.evaluate(()=>{
+                    const rect=sel=>{const r=document.querySelector(sel).getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,width:r.width,height:r.height};};
+                    return {main:rect('.main-scroll'),footer:rect('#appFooter'),receipt:rect('#syncReceipt'),save:rect('#saveActions'),header:rect('.popup-header'),tick:rect('#ticktickSyncState'),notion:rect('#notionSyncState'),icon:rect('#syncReceipt .sync-primary-step .sync-step-icon'),tickIcon:rect('#ticktickSyncRow .sync-step-icon')};
+                });
+                assert.ok(geometry.main.height>60);
+                assert.ok(geometry.main.bottom<=geometry.footer.top+.5);
+                assert.ok(geometry.receipt.bottom<=geometry.save.top+.5);
+                assert.ok(geometry.header.height>=56&&geometry.header.height<=64);
+                assert.equal(geometry.tick.left,geometry.notion.left);
+                assert.equal(geometry.icon.width,geometry.tickIcon.width);
+                assert.equal(geometry.icon.height,geometry.tickIcon.height);
+                assert.ok(geometry.receipt.height<=Math.min(size.height*.32,240)+1);
+                if(['partial','synced'].includes(status)) {
+                    const actions=await p.locator(status==='partial'?'#ticktickSyncRetry, #notionSyncRetry':'#openConfirmedTickTickBtn, #openConfirmedNotionBtn').evaluateAll(nodes=>nodes.map(el=>{const r=el.getBoundingClientRect(),row=el.parentElement.getBoundingClientRect();return {right:r.right,top:r.top,bottom:r.bottom,rowTop:row.top,rowBottom:row.bottom};}));
+                    assert.equal(actions[0].right,actions[1].right);
+                    for(const action of actions) assert.ok(action.top>=action.rowTop&&action.bottom<=action.rowBottom);
+                }
+                const reach=await p.evaluate(()=>{
+                    const scroll=document.querySelector('.main-scroll');scroll.scrollTop=scroll.scrollHeight;
+                    return {bottom:document.querySelector('[data-provider="ticktick"]').getBoundingClientRect().bottom,footer:document.getElementById('appFooter').getBoundingClientRect().top};
+                });
+                assert.ok(reach.bottom<=reach.footer+1,'Last form row remains reachable above footer');
+                assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+                await p.screenshot({path:path.join(output,`panel-${theme}-${size.width}-${size.height}-${status}.png`)});
+            }
+            await p.evaluate(()=>{const detail=document.getElementById('syncReceiptDetail');detail.hidden=false;detail.textContent='A recoverable provider result needs review. '.repeat(80);});
+            await settle();
+            assert.ok(await p.locator('#syncReceipt').evaluate(el=>el.scrollHeight>el.clientHeight));
+            await p.locator('#syncReceipt').evaluate(el=>el.scrollTop=el.scrollHeight);
+            await p.locator('#openConfirmedNotionBtn').focus();
+            assert.equal(await p.evaluate(()=>document.activeElement.id),'openConfirmedNotionBtn');
+            await p.emulateMedia({reducedMotion:'reduce'});
+            await p.evaluate(()=>{document.documentElement.dir='rtl';});
+            await p.evaluate(async()=>{fixture.syncStates.notion.status='uncertain';await syncUI.saved('aaaaaaaaaaaaaaaaaaaaaaaa',{ticktick:{enabled:true},notion:{enabled:true}});});
+            await settle();
+            assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+            assert.equal(await p.evaluate(()=>document.getAnimations().some(a=>a.effect?.target?.id==='appFooter'&&a.playState==='running')),false);
+            assert.deepEqual(sample.errors,[]);
+        });
+        await sample.page.close();
+    }
+
+    for(const theme of ['light','dark']) {
+        const sample=await popup({width:1270,height:800,theme,notionSelected:true});
+        await check(`${theme}: local network artwork, guarded dismissal, focus and new-save reset`,async()=>{
+            const p=sample.page;
+            const header=await p.locator('.popup-header').evaluate(async el=>{
+                const style=getComputedStyle(el),url=style.backgroundImage.match(/url\("([^"]+)"\)/)[1];
+                const img=new Image();img.src=url;await img.decode();return {url,width:img.naturalWidth,height:el.getBoundingClientRect().height};
+            });
+            assert.match(header.url,new RegExp(theme==='dark'?'header-bg-dark.svg$':'header-bg.svg$'));
+            assert.equal(header.width,1270);assert.ok(header.height<=64);
+            const idleHeight=await p.locator('#appFooter').evaluate(el=>el.getBoundingClientRect().height);
+            await p.evaluate(async()=>{
+                fixture.syncStates={ticktick:{requested:true,status:'pending',retryable:false},notion:{requested:true,status:'queued',retryable:false}};
+                await syncUI.saved('aaaaaaaaaaaaaaaaaaaaaaaa',{ticktick:{enabled:true},notion:{enabled:true}});
+            });
+            assert.equal(await p.locator('#dismissSyncReceiptBtn').isVisible(),false);
+            await p.keyboard.press('Escape');
+            assert.equal(await p.locator('#syncReceipt').isVisible(),true);
+            await p.evaluate(()=>{fixture.syncStates={ticktick:{requested:true,status:'synced',retryable:false},notion:{requested:true,status:'partial',retryable:false,textStatus:'synced',imageStatus:'pending'}};});
+            await p.locator('#refreshSyncStatusBtn').click();
+            assert.equal(await p.locator('#dismissSyncReceiptBtn').isVisible(),false,'Outstanding image delivery cannot be dismissed');
+            await p.screenshot({path:path.join(output,`dismiss-${theme}-pending.png`)});
+            await p.evaluate(()=>{fixture.syncStates={ticktick:{requested:true,status:'synced',retryable:false,taskId:'confirmed-task'},notion:{requested:true,status:'synced',retryable:false,pageUrl:'https://www.notion.so/provider-confirmed-capture'}};});
+            await p.locator('#refreshSyncStatusBtn').click();
+            await p.waitForFunction(()=>!document.getElementById('dismissSyncReceiptBtn').hidden);
+            await p.screenshot({path:path.join(output,`dismiss-${theme}-synced.png`)});
+            const writes=await p.evaluate(()=>fixture.requests.filter(r=>r.method==='POST').length);
+            await p.locator('#dismissSyncReceiptBtn').focus();await p.keyboard.press('Escape');
+            await p.waitForFunction(()=>document.getElementById('syncReceipt').hidden);
+            await p.waitForFunction(()=>!document.getAnimations().some(a=>a.effect?.target?.id==='appFooter'&&a.playState==='running'));
+            assert.equal(await p.locator('#previousSave').isVisible(),false);
+            assert.ok(['title','saveArticleBtn'].includes(await p.evaluate(()=>document.activeElement.id)));
+            assert.ok(Math.abs(await p.locator('#appFooter').evaluate(el=>el.getBoundingClientRect().height)-idleHeight)<1);
+            assert.equal(await p.evaluate(()=>fixture.requests.filter(r=>r.method==='POST').length),writes);
+            const stored=await p.evaluate(()=>fixture.values.knowvia_last_sync);
+            assert.equal(stored.dismissed,true);assert.equal(stored.reviewRequired,false);
+            const reopened=await popup({theme,storedReceipt:stored});
+            assert.equal(await reopened.page.locator('#syncReceipt').isVisible(),false);
+            assert.equal(await reopened.page.locator('#previousSave').isVisible(),false);
+            await reopened.page.close();
+            // Same-ID new saves must clear the flag too (the fixtures reuse an ID).
+            await p.locator('#saveArticleBtn').click();
+            await p.waitForFunction(()=>!document.getElementById('dismissSyncReceiptBtn').hidden);
+            assert.equal(await p.locator('#syncReceipt').isVisible(),true);
+            assert.equal(await p.evaluate(()=>fixture.values.knowvia_last_sync.dismissed),false);
+            assert.equal(await p.evaluate(()=>fixture.requests.filter(r=>r.method==='POST').length),writes+1);
+            assert.deepEqual(sample.errors,[]);
+        });
+        await sample.page.close();
+    }
+    for(const status of ['failed','partial','uncertain']) {
+        const sample=await popup({width:400,height:700,hasTouch:true,reducedMotion:'reduce'});
+        await check(`${status}: dismissed results retain owner-scoped explicit status recovery`,async()=>{
+            const p=sample.page;
+            await p.evaluate(async status=>{
+                fixture.syncStates={ticktick:{requested:true,status,retryable:status!=='uncertain'},notion:{requested:false,status:'not_requested',retryable:false}};
+                await syncUI.saved('aaaaaaaaaaaaaaaaaaaaaaaa',{ticktick:{enabled:true},notion:{enabled:false}});
+            },status);
+            await p.waitForFunction(()=>!document.getElementById('dismissSyncReceiptBtn').hidden);
+            const close=await p.locator('#dismissSyncReceiptBtn').boundingBox();assert.ok(close.width>=44&&close.height>=44);
+            await p.locator('#dismissSyncReceiptBtn').click();
+            await p.waitForFunction(()=>document.getElementById('syncReceipt').hidden);
+            assert.equal(await p.locator('#previousSave > summary').isVisible(),true);
+            const stored=await p.evaluate(()=>fixture.values.knowvia_last_sync);
+            assert.equal(stored.dismissed,true);assert.equal(stored.reviewRequired,true);
+            const reopened=await popup({storedReceipt:stored});
+            const r=reopened.page;
+            assert.equal(await r.locator('#syncReceipt').isVisible(),false);
+            assert.equal(await r.locator('#previousSave').getAttribute('open'),null);
+            await r.evaluate(status=>{fixture.syncStates={ticktick:{requested:true,status,retryable:status!=='uncertain'},notion:{requested:false,status:'not_requested',retryable:false}};},status);
+            await r.locator('#previousSave > summary').click();
+            await r.waitForFunction(()=>!document.getElementById('syncReceipt').hidden&&document.getElementById('ticktickSyncState').textContent!=='');
+            assert.equal(await r.locator('#ticktickSyncRetry').isVisible(),status!=='uncertain');
+            assert.equal(await r.evaluate(()=>fixture.values.knowvia_last_sync.dismissed),false);
+            assert.equal(await r.evaluate(()=>fixture.requests.filter(r=>r.method==='POST').length),0);
+            await r.screenshot({path:path.join(output,`dismiss-${status}-recovered.png`)});
+            if(status==='uncertain') {
+                await r.evaluate(()=>{fixture.syncStates.ticktick={requested:true,status:'pending',retryable:false};});
+                await r.locator('#refreshSyncStatusBtn').click();
+                assert.equal(await r.locator('#dismissSyncReceiptBtn').isVisible(),false);
+                await r.keyboard.press('Escape');
+                assert.equal(await r.locator('#syncReceipt').isVisible(),true);
+                const reads=await r.evaluate(()=>fixture.requests.filter(request=>request.route.endsWith('/sync-status')).length);
+                await r.evaluate(()=>{fixture.syncStates.ticktick={requested:true,status:'synced',retryable:false,taskId:'confirmed-task'};});
+                await r.waitForFunction(()=>document.getElementById('ticktickSyncState').textContent==='Synchronized');
+                assert.ok(await r.evaluate(()=>fixture.requests.filter(request=>request.route.endsWith('/sync-status')).length)>reads,'Read-only polling continues after explicit recovery');
+                assert.equal(await r.evaluate(()=>fixture.requests.filter(request=>request.method==='POST').length),0);
+            }
+            await reopened.page.close();
+            assert.deepEqual(sample.errors,[]);
+        });
+        await sample.page.close();
+    }
+
+    const dismissStorage=await popup({reducedMotion:'reduce'});
+    await check('dismissal stays visible if local storage does not confirm persistence',async()=>{
+        const p=dismissStorage.page;
+        await p.evaluate(async()=>{
+            await syncUI.saved('aaaaaaaaaaaaaaaaaaaaaaaa',{ticktick:{enabled:false},notion:{enabled:false}});
+            fixture.originalStorageSet=chrome.storage.local.set;
+            chrome.storage.local.set=(_value,callback)=>{callback?.();return Promise.resolve();};
+        });
+        await p.locator('#dismissSyncReceiptBtn').click();
+        await p.waitForFunction(()=>document.getElementById('syncReceiptDetail').textContent.includes('Could not dismiss'));
+        assert.equal(await p.locator('#syncReceipt').isVisible(),true);
+        assert.equal(await p.evaluate(()=>fixture.values.knowvia_last_sync.dismissed),false);
+        await p.evaluate(()=>{chrome.storage.local.set=fixture.originalStorageSet;});
+        await p.locator('#dismissSyncReceiptBtn').click();
+        await p.waitForFunction(()=>document.getElementById('syncReceipt').hidden);
+        assert.equal(await p.evaluate(()=>fixture.values.knowvia_last_sync.dismissed),true);
+        assert.deepEqual(dismissStorage.errors,[]);
+    });
+    await dismissStorage.page.close();
+
+    for(const theme of ['light','dark']) for(const size of [{width:1270,height:889},{width:1000,height:650}]) {
+        const sample=await popup({...size,theme,notionSelected:true});
+        await check(`${theme} ${size.width}x${size.height}: first save row, edge progress and queued-to-final transition`,async()=>{
+            const p=sample.page;
+            await p.locator('#notionDestination').click();
+            await p.locator('#connectTickTickFromSaveBtn').click();
+            await p.locator('#projectSearchInput').fill('Read');
+            await p.locator('#projectSearchInput').press('ArrowDown');await p.locator('#projectSearchInput').press('Enter');
+            await p.evaluate(()=>{
+                fixture.delay=800;
+                fixture.syncStates={ticktick:{requested:true,status:'queued',retryable:false},notion:{requested:true,status:'queued',retryable:false}};
+                const main=document.querySelector('.main-scroll');main.scrollTop=main.scrollHeight;
+            });
+            await p.locator('#saveArticleBtn').click();
+            await p.waitForFunction(()=>document.getElementById('statusBar').classList.contains('status-bar--saving'));
+            const initial=await p.evaluate(async()=>{
+                const rect=selector=>document.querySelector(selector).getBoundingClientRect();
+                const row=document.querySelector('#statusBar .sync-primary-step');
+                for(let frame=0;frame<12;frame++) {
+                    await new Promise(requestAnimationFrame);
+                    const panel=rect('#statusBar'),icon=rect('#statusBar .sync-step-icon'),state=rect('#statusBar .sync-step-state'),bar=rect('#statusBar .status-progress'),footer=rect('#appFooter'),main=rect('.main-scroll'),save=rect('#saveActions'),tick=rect('[data-provider="ticktick"]');
+                    if(panel.top<footer.top||panel.bottom>footer.bottom||main.bottom>footer.top+.5) throw new Error('Initial panel is not fully reserved in footer');
+                    if(icon.height!==18||Math.abs((icon.top+icon.bottom-state.top-state.bottom)/2)>.5) throw new Error('Initial icon and status are not centered');
+                    if(bar.top<icon.bottom+3) throw new Error('Initial progress bar collides with row');
+                    if(tick.bottom>main.bottom+1) throw new Error('Previously visible TickTick row was clipped');
+                    if(save.top-panel.bottom>9) throw new Error('Unexpected gap before Save');
+                }
+                const style=getComputedStyle(row),r=row.getBoundingClientRect();
+                return {height:r.height,columns:style.gridTemplateColumns,color:getComputedStyle(row.querySelector('.sync-step-state')).color};
+            });
+            assert.equal(await p.locator('#statusBar .sync-primary-step').count(),1);
+            assert.equal(await p.locator('#statusBar .sync-step-name').textContent(),'Knowvia');
+            assert.equal(await p.locator('#statusBar .sync-step-state').textContent(),'In progress');
+            assert.equal(await p.locator('#syncReceipt').isVisible(),false);
+            assert.equal(await p.locator('#saveButtonLabel').textContent(),'Saving…');
+            assert.doesNotMatch(await p.locator('#statusBar').innerText(),/Saving to Knowvia|Saving…/);
+            assert.equal(await p.locator('#statusBar').getAttribute('role'),'status');
+            assert.equal(await p.locator('#statusBar .sync-primary-step [role="status"], #statusBar .sync-primary-step [aria-live]').count(),0);
+            assert.equal(await p.evaluate(()=>{
+                const observer=new MutationObserver(()=>{});
+                observer.observe(document.getElementById('statusTitle'),{childList:true,subtree:true});
+                setStatus('Saving to Knowvia…','loading');
+                const changes=observer.takeRecords().length;observer.disconnect();return changes;
+            }),0,'Repeating the same loading message must not rewrite the live heading');
+            await p.screenshot({path:path.join(output,`initial-save-${theme}-${size.height}.png`)});
+            await p.waitForFunction(()=>!document.getElementById('syncReceipt').hidden);
+            await p.waitForFunction(()=>!document.getAnimations().some(a=>a.effect?.target?.id==='appFooter'&&a.playState==='running'));
+            assert.equal(await p.locator('#statusBar').isVisible(),false);
+            assert.equal(await p.locator('#ticktickSyncState').textContent(),'Queued');
+            assert.equal(await p.locator('#notionSyncState').textContent(),'Queued');
+            const queuedBounds=await p.evaluate(()=>({bottom:document.querySelector('[data-provider="ticktick"]').getBoundingClientRect().bottom,footer:document.getElementById('appFooter').getBoundingClientRect().top}));
+            assert.ok(queuedBounds.bottom<=queuedBounds.footer+1,'Visible destinations remain anchored during the initial queued transition');
+            const confirmed=await p.locator('#syncReceipt .sync-primary-step').evaluate(el=>({height:el.getBoundingClientRect().height,columns:getComputedStyle(el).gridTemplateColumns}));
+            assert.equal(confirmed.height,initial.height);
+            assert.equal(confirmed.columns,initial.columns);
+            await p.screenshot({path:path.join(output,`initial-to-queued-${theme}-${size.height}.png`)});
+            await p.waitForFunction(()=>!document.getElementById('refreshSyncStatusBtn').disabled);
+            await p.evaluate(()=>{fixture.delay=0;fixture.syncStates={ticktick:{requested:true,status:'synced',retryable:false,taskId:'confirmed-task'},notion:{requested:true,status:'synced',retryable:false,pageUrl:'https://www.notion.so/provider-confirmed-capture'}};});
+            await p.locator('#refreshSyncStatusBtn').click();
+            await p.waitForFunction(()=>document.getElementById('notionSyncState').textContent==='Synchronized');
+            assert.equal(await p.locator('#openConfirmedNotionBtn').isVisible(),true);
+            assert.equal(await p.locator('#dismissSyncReceiptBtn').isVisible(),true);
+            assert.equal(await p.evaluate(()=>fixture.requests.filter(r=>r.method==='POST'&&r.route==='/content').length),1);
+            await p.screenshot({path:path.join(output,`initial-to-final-${theme}-${size.height}.png`)});
+            assert.deepEqual(sample.errors,[]);
+        });
+        await sample.page.close();
+    }
+
+    const polished=await popup({width:1000,height:800,notionSelected:true});
+    await check("Source is a canonical validated field and provider tags align in both themes",async()=>{
+        const p=polished.page;
+        const sourceBounds=await p.locator('#url').boundingBox(), titleBounds=await p.locator('#title').boundingBox(), descriptionBounds=await p.locator('#rawText').boundingBox();
+        assert.ok(sourceBounds.y>=titleBounds.y+titleBounds.height && sourceBounds.y<descriptionBounds.y);
+        assert.equal(await p.locator('.v2-source, #sourceUrlDraft, #saveSourceBtn, #cancelSourceBtn').count(),0);
+        const before=await p.evaluate(()=>fixture.requests.filter(r=>r.route==='/content').length);
+        for(const invalid of ['javascript:alert(1)','https://user:pass@example.com/']) {
+            await p.locator('#url').fill(invalid);await p.locator('#saveArticleBtn').click();
+            assert.equal(await p.locator('#urlError').isVisible(),true);
+            assert.equal(await p.locator('#url').getAttribute('aria-invalid'),'true');
+        }
+        assert.equal(await p.evaluate(()=>fixture.requests.filter(r=>r.route==='/content').length),before);
+        await p.locator('#url').fill('https://example.com/refined?source=test');
+        assert.equal(await p.locator('#urlError').isVisible(),false);
+        assert.equal(await p.locator('#url').getAttribute('aria-invalid'),null);
+        for(const theme of ['light','dark']) {
+            await p.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);
+            const geometry=await p.evaluate(()=>{
+                const rect=selector=>{const r=document.querySelector(selector).getBoundingClientRect();return {top:r.top,height:r.height};};
+                return {list:rect('#projectPickerBtn'),tags:rect('#tagsField .tag-entry'),notion:rect('#chooseNotionSaveDestinationBtn'),notionTags:rect('.provider-tags .tag-entry'),listLabel:rect('#projectFieldLabel'),tagsLabel:rect('#tagsFieldLabel')};
+            });
+            assert.equal(geometry.list.top,geometry.tags.top);
+            assert.equal(geometry.listLabel.top,geometry.tagsLabel.top);
+            assert.equal(geometry.notion.top,geometry.notionTags.top);
+            for(const key of ['list','tags','notion','notionTags']) assert.equal(geometry[key].height,36);
+            assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+            await p.screenshot({path:path.join(output,`polished-idle-${theme}.png`)});
+        }
+        for(const id of ['tagInput','notionTagInput']){
+            const input=await p.locator('#'+id).boundingBox();
+            const label=await p.locator(`label[for="${id}"]`).boundingBox();
+            assert.ok(label.y+label.height<=input.y);
+        }
+        const heights=await p.evaluate(()=>['tagInput','notionTagInput'].map(id=>document.getElementById(id).getBoundingClientRect().height));
+        assert.equal(heights[0],heights[1]);
+        await p.locator('#notionTagInput').fill('Distinct');await p.locator('#addNotionTagBtn').click();
+        await p.locator('#notionTagInput').fill('Distinct');await p.locator('#notionTagInput').press('Enter');
+        assert.equal(await p.locator('#notionTagChips .tag-chip').count(),1);
+        assert.equal(await p.locator('#selectedTagsContainer .tag-chip').count(),0);
+        await p.screenshot({path:path.join(output,'premium-source-and-tags.png')});
+        assert.deepEqual(polished.errors,[]);
+    });
+    await polished.page.close();
+
+    const waiting=await popup({width:400,height:800});
+    await check("Save remains busy until both providers finish, with bounded unknown-result recovery",async()=>{
+        const p=waiting.page;
+        await p.evaluate(async()=>{
+            fixture.syncStates={ticktick:{requested:true,status:'pending',retryable:false},notion:{requested:true,status:'pending',retryable:false}};
+            await syncUI.saved('aaaaaaaaaaaaaaaaaaaaaaaa',{ticktick:{enabled:true},notion:{enabled:true}});
+        });
+        await p.waitForFunction(()=>document.getElementById('saveArticleBtn').getAttribute('aria-busy')==='true');
+        await p.evaluate(()=>{fixture.syncStates.notion={requested:true,status:'synced',retryable:false};});
+        await p.locator('#refreshSyncStatusBtn').click();
+        assert.equal(await p.locator('#saveArticleBtn').getAttribute('aria-busy'),'true');
+        await p.evaluate(()=>{fixture.syncStates.ticktick={requested:true,status:'failed',retryable:true};});
+        await p.locator('#refreshSyncStatusBtn').click();
+        await p.waitForFunction(()=>document.getElementById('saveArticleBtn').getAttribute('aria-busy')!=='true');
+        assert.equal(await p.locator('#notionSyncRow').getAttribute('data-state'),'synced');
+        assert.equal(await p.locator('#ticktickSyncRetry').isVisible(),true);
+        assert.deepEqual(waiting.errors,[]);
+    });
+    await waiting.page.close();
 
     const imageFlow=await popup({width:1270,height:889,notionSelected:true});
     const ip=imageFlow.page;

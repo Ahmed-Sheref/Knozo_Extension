@@ -1,16 +1,23 @@
-import cron from "node-cron";
 import cleanup from "../services/imageCleanupService.js";
 
-export function startImageCleanupCron()
+// Keep the existing entry point, but use elapsed-time scheduling. node-cron
+// 4.2.1 can walk backwards through Cairo's repeated DST hour and spin forever.
+export function startImageCleanupCron({ cleanupTask = cleanup } = {})
 {
     let running = false;
+
     const run = async () =>
     {
-        if (running) return;
+        if (running)
+        {
+            return;
+        }
+
         running = true;
+
         try
         {
-            await cleanup();
+            await cleanupTask();
         }
         catch
         {
@@ -21,7 +28,13 @@ export function startImageCleanupCron()
             running = false;
         }
     };
-    const task = cron.schedule("*/15 * * * *", run);
+
+    const task = setInterval(run, 15 * 60 * 1000);
+
+    task.unref?.();
     void run();
-    return task;
+
+    const stop = () => clearInterval(task);
+
+    return { stop, destroy: stop };
 }

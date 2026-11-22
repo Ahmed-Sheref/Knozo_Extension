@@ -1,58 +1,116 @@
-import
-{
-    notionFailure
-}
-from "../integrations/notion/notionErrors.js";
+import { notionFailure } from "../integrations/notion/notionErrors.js";
 
 export const notionId = value =>
 {
-    if (typeof value !== "string") return null;
+    if (typeof value !== "string")
+    {
+        return null;
+    }
+
     const compact = value.replaceAll("-", "");
+
     if (!/^[a-f0-9]{32}$/i.test(compact) ||
-        !(/^[a-f0-9]{32}$/i.test(value) || /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value))) return null;
+        !(/^[a-f0-9]{32}$/i.test(value) ||
+            /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value)))
+    {
+        return null;
+    }
+
     return compact.toLowerCase().replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
 };
 
 export const destinationInput = body =>
 {
-    if (!body || typeof body !== "object" || Array.isArray(body) ||
-        Object.keys(body).some(key => !["destinationId", "destinationType"].includes(key)) || !notionId(body.destinationId))
+    if (!body ||
+        typeof body !== "object" ||
+        Array.isArray(body) ||
+        Object.keys(body).some(key => !["destinationId", "destinationType"].includes(key)) ||
+        !notionId(body.destinationId))
+    {
         throw notionFailure("INVALID_NOTION_INPUT");
+    }
     if (!["page", "data_source", "database"].includes(body.destinationType))
+    {
         throw notionFailure("NOTION_DESTINATION_UNSUPPORTED");
-    return {
-        id: notionId(body.destinationId),
-        type: body.destinationType
-    };
+    }
+
+    return { id: notionId(body.destinationId), type: body.destinationType };
 };
 
-export const searchInput = (
+export const searchInput = ({ query, cursor, ...extra } = {}) =>
 {
-    query,
-    cursor,
-    ...extra
-} = {}) =>
-{
-    if (Object.keys(extra).length || (query !== undefined &&
-            (typeof query !== "string" || query.length > 200 || /[\u0000-\u001f]/.test(query))) ||
-        (cursor !== undefined && !notionId(cursor))) throw notionFailure("INVALID_NOTION_INPUT");
+    if (Object.keys(extra).length || (
+            query !== undefined && (
+                typeof query !== "string" ||
+                query.length > 200 ||
+                /[\u0000-\u001f]/.test(query))) || (
+            cursor !== undefined &&
+            !notionId(cursor)))
+    {
+        throw notionFailure("INVALID_NOTION_INPUT");
+    }
+
     return {
-        ...(query?.trim() ?
-        {
-            query: query.trim()
-        } :
-        {}),
-        ...(cursor ?
-        {
-            start_cursor: notionId(cursor)
-        } :
-        {}),
+        ...(query?.trim() ? { query: query.trim() } : {}),
+        ...(cursor ? { start_cursor: notionId(cursor) } : {}),
         page_size: 50
     };
 };
 
 export const contentIdInput = value =>
 {
-    if (typeof value !== "string" || !/^[a-f0-9]{24}$/i.test(value)) throw notionFailure("INVALID_NOTION_INPUT");
+    if (typeof value !== "string" || !/^[a-f0-9]{24}$/i.test(value))
+    {
+        throw notionFailure("INVALID_NOTION_INPUT");
+    }
+
     return value.toLowerCase();
+};
+
+export const safeNotionUrl = value =>
+{
+    try
+    {
+        if (typeof value !== "string" || value.length > 2000)
+        {
+            return null;
+        }
+
+        const url = new URL(value);
+
+        if (url.protocol !== "https:" ||
+            url.username ||
+            url.password ||
+            url.port ||
+            !/(^|\.)(notion\.so|notion\.site|notion\.com)$/.test(url.hostname))
+        {
+            return null;
+        }
+
+        return url.href;
+    }
+    catch
+    {
+        return null;
+    }
+};
+
+export const selectedNotionDestination = connection =>
+{
+    const destination = connection.destination;
+
+    if (!destination)
+    {
+        throw notionFailure("NOTION_DESTINATION_REQUIRED");
+    }
+    if (!notionId(destination.id) || !["page", "data_source"].includes(destination.type) || !notionId(destination.selectionId))
+    {
+        throw notionFailure("NOTION_DESTINATION_INVALID");
+    }
+
+    return {
+        id: notionId(destination.id),
+        type: destination.type,
+        selectionId: notionId(destination.selectionId)
+    };
 };

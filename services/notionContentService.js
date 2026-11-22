@@ -1,47 +1,23 @@
 import notionImages from "./notionImageService.js";
-import
-{
-    randomUUID,
-    createHash
-}
-from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
 import Content from "../Models/Content.js";
 import ConnectedAccount from "../Models/ConnectedAccount.js";
 import notionCredentials from "./notionCredentials.js";
-import notionDestinationService,
-{
-    safeNotionUrl,
-    selectedNotionDestination
-}
-from "./notionDestinationService.js";
+import notionDestinationService from "./notionDestinationService.js";
+import { safeNotionUrl, selectedNotionDestination, contentIdInput, notionId } from "../validators/notionValidator.js";
 import notionApi from "../integrations/notion/notionApi.js";
-import
-{
-    mapNotionContent,
-    notionTagProperties,
-    nextNotionBatch
-}
-from "../integrations/notion/notionContentBlocks.js";
-import
-{
-    notionFailure,
-    safeNotionFailure
-}
-from "../integrations/notion/notionErrors.js";
-import
-{
-    contentIdInput,
-    notionId
-}
-from "../validators/notionValidator.js";
+import { mapNotionContent, notionTagProperties, nextNotionBatch } from "../integrations/notion/notionContentBlocks.js";
+import { notionFailure, safeNotionFailure } from "../integrations/notion/notionErrors.js";
 
-const resultFor = (state, alreadySynced) => (
+const resultFor = (state, alreadySynced) =>
 {
-    status: "synced",
-    pageId: state.pageId,
-    pageUrl: state.pageUrl,
-    alreadySynced
-});
+    return {
+        status: "synced",
+        pageId: state.pageId,
+        pageUrl: state.pageUrl,
+        alreadySynced
+    };
+};
 
 export const createNotionContentService = (
 {
@@ -53,17 +29,11 @@ export const createNotionContentService = (
     images = notionImages
 } = {}) =>
 {
-    const syncContent = async (
+    const syncContent = async ({ userId, contentId }) =>
     {
-        userId,
-        contentId
-    }) =>
-    {
-        const owner = {
-            _id: contentIdInput(String(contentId)),
-            userId
-        };
+        const owner = { _id: contentIdInput(String(contentId)), userId };
         let content;
+
         try
         {
             content = await ContentModel.findOne(owner).select("+integrations.notion.claim");
@@ -72,49 +42,87 @@ export const createNotionContentService = (
         {
             throw notionFailure("NOTION_PERSISTENCE_FAILED");
         }
+
         // Use exactly the same 404 for another owner's record and a missing ID.
-        if (!content || content.userId !== userId) throw notionFailure("NOTION_CONTENT_NOT_FOUND");
+        if (!content || content.userId !== userId)
+        {
+            throw notionFailure("NOTION_CONTENT_NOT_FOUND");
+        }
         // Legacy records may still be exported by an explicit manual POST. New
         // captures must retain the provider intent recorded at creation.
-        if (content.destinations && !content.destinations.notion?.enabled) throw notionFailure("NOTION_NOT_REQUESTED");
-        const state = content.integrations?.notion ||
-        {};
-        if (state.status === "uncertain") throw notionFailure("NOTION_SYNC_UNCERTAIN");
-        if (state.claim || state.status === "pending") throw notionFailure("NOTION_SYNC_IN_PROGRESS");
-        const
+        if (content.destinations && !content.destinations.notion?.enabled)
         {
-            connection
-        } = await credentials.getForUser(
+            throw notionFailure("NOTION_NOT_REQUESTED");
+        }
+
+        const state = content.integrations?.notion || {};
+
+        if (state.status === "uncertain")
         {
-            userId
-        });
+            throw notionFailure("NOTION_SYNC_UNCERTAIN");
+        }
+        if (state.claim || state.status === "pending")
+        {
+            throw notionFailure("NOTION_SYNC_IN_PROGRESS");
+        }
+
+        const { connection } = await credentials.getForUser({ userId });
         const selection = selectedNotionDestination(connection);
+
         if (state.status === "synced")
         {
-            if (!notionId(state.pageId) || !safeNotionUrl(state.pageUrl)) throw notionFailure("NOTION_SYNC_UNCERTAIN");
+            if (!notionId(state.pageId) || !safeNotionUrl(state.pageUrl))
+            {
+                throw notionFailure("NOTION_SYNC_UNCERTAIN");
+            }
+
             return resultFor(state, true);
         }
-        const requested = content.destinations?.notion;
-        if (requested?.enabled && (requested.id !== selection.id || requested.type !== selection.type ||
-                requested.selectionId !== selection.selectionId || requested.connectionId !== connection.accountId ||
-                requested.connectionIdentity !== connection.providerAccountId || requested.workspaceId !== connection.workspaceId))
-            throw notionFailure("NOTION_SYNC_CONFLICT");
-        if (state.pageId && state.status !== "partial") throw notionFailure("NOTION_SYNC_UNCERTAIN");
-        const mapped = mapNotionContent(content);
-        if (content.images?.length && content.imageNotionIncluded !== false)
-            mapped.contentHash = createHash("sha256").update(mapped.contentHash).update(JSON.stringify(content.images.map(String))).digest("hex");
-        if (state.pageId && (state.contentHash !== mapped.contentHash || state.destinationId !== selection.id ||
-                state.destinationType !== selection.type || state.connectionId !== connection.accountId ||
-                state.connectionIdentity !== connection.providerAccountId || state.workspaceId !== connection.workspaceId ||
-                !notionId(state.pageId) || !Number.isInteger(state.blocksWritten) || state.blocksWritten < 0 ||
-                state.blocksWritten > mapped.blocks.length)) throw notionFailure("NOTION_SYNC_CONFLICT");
 
-        if (content.images?.length && content.imageNotionIncluded !== false) await images.validate({ content });
+        const requested = content.destinations?.notion;
+
+        if (requested?.enabled && (
+                requested.id !== selection.id ||
+                requested.type !== selection.type ||
+                requested.selectionId !== selection.selectionId ||
+                requested.connectionId !== connection.accountId ||
+                requested.connectionIdentity !== connection.providerAccountId ||
+                requested.workspaceId !== connection.workspaceId))
+        {
+            throw notionFailure("NOTION_SYNC_CONFLICT");
+        }
+        if (state.pageId && state.status !== "partial")
+        {
+            throw notionFailure("NOTION_SYNC_UNCERTAIN");
+        }
+
+        const mapped = mapNotionContent(content);
+
+        if (content.images?.length && content.imageNotionIncluded !== false)
+        {
+            mapped.contentHash = createHash("sha256").update(mapped.contentHash).update(JSON.stringify(content.images.map(String))).digest("hex");
+        }
+        if (state.pageId && (
+                state.contentHash !== mapped.contentHash ||
+                state.destinationId !== selection.id ||
+                state.destinationType !== selection.type ||
+                state.connectionId !== connection.accountId ||
+                state.connectionIdentity !== connection.providerAccountId ||
+                state.workspaceId !== connection.workspaceId ||
+                !notionId(state.pageId) ||
+                !Number.isInteger(state.blocksWritten) ||
+                state.blocksWritten < 0 ||
+                state.blocksWritten > mapped.blocks.length))
+        {
+            throw notionFailure("NOTION_SYNC_CONFLICT");
+        }
+        if (content.images?.length && content.imageNotionIncluded !== false)
+        {
+            await images.validate({ content });
+        }
+
         const deadline = Date.now() + 60000;
-        const binding = {
-            ...connection,
-            selectionId: selection.selectionId
-        };
+        const binding = { ...connection, selectionId: selection.selectionId };
         const verified = await destinations.verify(
         {
             userId,
@@ -122,12 +130,10 @@ export const createNotionContentService = (
             connection: binding,
             deadline
         });
+
         if (state.pageId)
         {
-            const
-            {
-                data: existing
-            } = await api.request(
+            const { data: existing } = await api.request(
             {
                 userId,
                 method: "GET",
@@ -135,16 +141,23 @@ export const createNotionContentService = (
                 connection: binding,
                 deadline
             });
-            if (existing.object !== "page" || notionId(existing.id) !== state.pageId || existing.in_trash ||
+
+            if (existing.object !== "page" ||
+                notionId(existing.id) !== state.pageId ||
+                existing.in_trash ||
                 notionId(existing.parent?.[selection.type === "page" ? "page_id" : "data_source_id"]) !== selection.id)
+            {
                 throw notionFailure("NOTION_SYNC_CONFLICT");
+            }
         }
+
         const claim = randomUUID();
         let pageId = state.pageId || null;
         let pageUrl = state.pageUrl || null;
         let blocksWritten = state.blocksWritten || 0;
         let unresolvedWrite = false;
         let claimed;
+
         try
         {
             claimed = await ContentModel.findOneAndUpdate(
@@ -152,10 +165,7 @@ export const createNotionContentService = (
                 ...owner,
                 "integrations.notion.claim": null,
                 "integrations.notion.pageId": pageId,
-                "integrations.notion.status":
-                {
-                    $nin: ["pending", "synced", "uncertain"]
-                }
+                "integrations.notion.status": { $nin: ["pending", "synced", "uncertain"] }
             },
             {
                 $set:
@@ -186,7 +196,11 @@ export const createNotionContentService = (
         {
             throw notionFailure("NOTION_PERSISTENCE_FAILED");
         }
-        if (!claimed) throw notionFailure("NOTION_SYNC_IN_PROGRESS");
+
+        if (!claimed)
+        {
+            throw notionFailure("NOTION_SYNC_IN_PROGRESS");
+        }
 
         const persist = async values =>
         {
@@ -205,13 +219,18 @@ export const createNotionContentService = (
                     new: true,
                     runValidators: true
                 }).select("_id");
-                if (!updated) throw new Error();
+
+                if (!updated)
+                {
+                    throw new Error();
+                }
             }
             catch
             {
                 throw notionFailure("NOTION_PERSISTENCE_FAILED");
             }
         };
+
         const write = async (method, path, body) =>
         {
             try
@@ -225,56 +244,51 @@ export const createNotionContentService = (
                     connection: binding,
                     deadline
                 });
+
                 unresolvedWrite = true; // Cleared only after the acknowledgement is persisted.
                 return response.data;
             }
             catch (error)
             {
-                if (error.ambiguous) unresolvedWrite = true;
-                if (!pageId && notionId(error.resourceId)) pageId = notionId(error.resourceId);
+                if (error.ambiguous)
+                {
+                    unresolvedWrite = true;
+                }
+                if (!pageId && notionId(error.resourceId))
+                {
+                    pageId = notionId(error.resourceId);
+                }
+
                 throw error;
             }
         };
+
         try
         {
             if (!pageId)
             {
                 const base = {
-                    parent: selection.type === "page" ?
-                    {
-                        type: "page_id",
-                        page_id: selection.id
-                    } :
-                    {
-                        type: "data_source_id",
-                        data_source_id: selection.id
-                    },
+                    parent: selection.type === "page" ? { type: "page_id", page_id: selection.id } : { type: "data_source_id", data_source_id: selection.id },
                     properties:
                     {
                         ...(selection.type === "data_source" ? notionTagProperties(content, verified) : {}),
-                        [selection.type === "page" ? "title" : verified.titleProperty]:
-                        {
-                            type: "title",
-                            title: mapped.title
-                        }
+                        [selection.type === "page" ? "title" : verified.titleProperty]: { type: "title", title: mapped.title }
                     }
                 };
                 const children = nextNotionBatch(mapped.blocks, 0, base);
-                await persist(
-                {
-                    phase: "creating"
-                });
-                const created = await write("POST", "/pages",
-                {
-                    ...base,
-                    children
-                });
+
+                await persist({ phase: "creating" });
+
+                const created = await write("POST", "/pages", { ...base, children });
+
                 pageId = notionId(created.id);
                 pageUrl = safeNotionUrl(created.url);
-                if (created.object !== "page" || !pageId || !pageUrl) throw notionFailure("NOTION_INVALID_RESPONSE",
+
+                if (created.object !== "page" || !pageId || !pageUrl)
                 {
-                    ambiguous: true
-                });
+                    throw notionFailure("NOTION_INVALID_RESPONSE", { ambiguous: true });
+                }
+
                 blocksWritten = children.length;
                 await persist(
                 {
@@ -285,42 +299,43 @@ export const createNotionContentService = (
                 });
                 unresolvedWrite = false;
             }
+
             while (blocksWritten < mapped.blocks.length)
             {
-                const base = {
-                    position:
-                    {
-                        type: "end"
-                    }
-                };
+                const base = { position: { type: "end" } };
                 const children = nextNotionBatch(mapped.blocks, blocksWritten, base);
-                const appended = await write("PATCH", `/blocks/${pageId}/children`,
+                const appended = await write("PATCH", `/blocks/${pageId}/children`, { ...base, children });
+
+                if (appended.object !== "list" ||
+                    !Array.isArray(appended.results) ||
+                    appended.results.length !== children.length ||
+                    appended.results.some(block => block.object !== "block" ||
+                        !notionId(block.id)))
                 {
-                    ...base,
-                    children
-                });
-                if (appended.object !== "list" || !Array.isArray(appended.results) || appended.results.length !== children.length ||
-                    appended.results.some(block => block.object !== "block" || !notionId(block.id)))
-                    throw notionFailure("NOTION_INVALID_RESPONSE",
-                    {
-                        ambiguous: true
-                    });
+                    throw notionFailure("NOTION_INVALID_RESPONSE", { ambiguous: true });
+                }
+
                 blocksWritten += children.length;
-                await persist(
-                {
-                    blocksWritten
-                });
+                await persist({ blocksWritten });
                 unresolvedWrite = false;
             }
-            if (!safeNotionUrl(pageUrl)) throw notionFailure("NOTION_SYNC_UNCERTAIN",
+
+            if (!safeNotionUrl(pageUrl))
             {
-                ambiguous: true
-            });
+                throw notionFailure("NOTION_SYNC_UNCERTAIN", { ambiguous: true });
+            }
             if (content.images?.length && content.imageNotionIncluded !== false)
             {
                 await persist({ phase: "images" });
-                await images.sync({ content, pageId, connection: binding, deadline });
+                await images.sync(
+                {
+                    content,
+                    pageId,
+                    connection: binding,
+                    deadline
+                });
             }
+
             await persist(
             {
                 status: "synced",
@@ -328,21 +343,29 @@ export const createNotionContentService = (
                 claim: null,
                 errorCode: null
             });
-            return resultFor(
-            {
-                pageId,
-                pageUrl
-            }, false);
+
+            return resultFor({ pageId, pageUrl }, false);
         }
         catch (error)
         {
             const uncertain = unresolvedWrite || error.ambiguous;
             const safe = safeNotionFailure(error);
+            let status = "failed";
+
+            if (uncertain)
+            {
+                status = "uncertain";
+            }
+            else if (pageId)
+            {
+                status = "partial";
+            }
+
             try
             {
                 await persist(
                 {
-                    status: uncertain ? "uncertain" : pageId ? "partial" : "failed",
+                    status,
                     claim: uncertain ? claim : null,
                     pageId,
                     pageUrl,
@@ -354,32 +377,28 @@ export const createNotionContentService = (
             {
                 /* The durable claim still prohibits blind retries after a database outage. */
             }
-            if (uncertain) throw notionFailure("NOTION_SYNC_UNCERTAIN");
+
+            if (uncertain)
+            {
+                throw notionFailure("NOTION_SYNC_UNCERTAIN");
+            }
+
             throw safe;
         }
     };
 
-    const syncIfSelected = async (
+    const syncIfSelected = async ({ userId, contentId }) =>
     {
-        userId,
-        contentId
-    }) =>
-    {
-        const content = await ContentModel.findOne(
+        const content = await ContentModel.findOne({ _id: contentIdInput(String(contentId)), userId }).select("userId destinations");
+
+        if (!content || content.userId !== userId || !content.destinations?.notion?.enabled)
         {
-            _id: contentIdInput(String(contentId)),
-            userId
-        }).select("userId destinations");
-        if (!content || content.userId !== userId || !content.destinations?.notion?.enabled) return {
-            status: "skipped"
-        };
+            return { status: "skipped" };
+        }
+
         try
         {
-            return await syncContent(
-            {
-                userId,
-                contentId
-            });
+            return await syncContent({ userId, contentId });
         }
         catch (error)
         {
@@ -393,10 +412,7 @@ export const createNotionContentService = (
                     userId,
                     "integrations.notion.claim": null,
                     "integrations.notion.pageId": null,
-                    "integrations.notion.status":
-                    {
-                        $nin: ["pending", "synced", "partial", "uncertain"]
-                    }
+                    "integrations.notion.status": { $nin: ["pending", "synced", "partial", "uncertain"] }
                 },
                 {
                     $set:
@@ -414,13 +430,12 @@ export const createNotionContentService = (
             {
                 /* A later read/retry can recover unclaimed work. */
             }
+
             throw error;
         }
     };
-    return {
-        syncContent,
-        syncIfSelected
-    };
+
+    return { syncContent, syncIfSelected };
 };
 
 export default createNotionContentService();

@@ -1,16 +1,18 @@
 import bot from '../jobs/telegramBot.js';
 import { timingSafeEqual } from 'node:crypto';
 
-export const createTelegramWebhookService = ({ botClient = bot } = {}) => {
+export const createTelegramWebhookService = ({ botClient = bot } = {}) =>
+{
     const status = code => code;
-    const processUpdate = async ({ expectedSecret, receivedSecret, update }) => {
 
+    const processUpdate = async ({ expectedSecret, receivedSecret, update }) =>
+    {
         if (!expectedSecret)
         {
             console.error("[TELEGRAM] Webhook secret is not configured");
+
             return status(503);
         }
-
         if (typeof receivedSecret !== "string")
         {
             return status(403);
@@ -29,14 +31,17 @@ export const createTelegramWebhookService = ({ botClient = bot } = {}) => {
         try
         {
             await botClient.processUpdate(update);
+
             return status(200);
         }
         catch (error)
         {
             console.error("[TELEGRAM] Webhook error:", error);
+
             return status(500);
         }
     };
+
     return { processUpdate };
 };
 

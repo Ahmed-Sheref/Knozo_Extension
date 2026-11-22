@@ -8,5 +8,6 @@ export const hashToken = (token) =>
 export const generateUserIdFromToken = (token) =>
 {
     const hash = hashToken(token);
+
     return `USER_${hash.slice(0, 16)}`;
 };

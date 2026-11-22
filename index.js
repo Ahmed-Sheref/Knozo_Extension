@@ -16,24 +16,33 @@ import requireAuth from "./middleware/requireAuth.js";
 const app = express();
 
 // Request logging (optional but helpful)
-
 // Body parsing middleware
 app.use(express.json({ limit: '10mb' }));
+
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 app.use(requestLogger);
+
 setupSwagger(app);
 
 installRateLimiting(app);
 
 app.use('/api/v1/ticktick', ticktickRouter);
+
 app.use('/api/v1/auth/google', googleAuthRouter);
+
 app.use('/api/v1/integrations/ticktick', ticktickLinkRouter);
+
 app.use('/api/v1/integrations/notion', notionLinkRouter);
+
 app.use('/api/v1/integrations/notion', notionContentRouter);
+
 app.use("/api/v1/images", imageRouter);
+
 app.use('/api/v1/User', requireAuth, settingsRouter);
+
 app.use("/api/v1/content", requireAuth, contentRouter);
+
 app.use('/api/v1/telegram', telegramRouter);
 
 app.use(notFound);

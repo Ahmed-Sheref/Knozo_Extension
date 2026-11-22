@@ -8,10 +8,7 @@ const notionLinkStateSchema = new mongoose.Schema(
     clientNonce: { type: String, required: true },
     providerRedirectUri: { type: String, required: true },
     expiresAt: { type: Date, required: true }
-},
-{
-    timestamps: true
-});
+}, { timestamps: true });
 
 notionLinkStateSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 

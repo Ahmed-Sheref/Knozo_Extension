@@ -91,7 +91,9 @@
 <label class="label" for="url">Source URL</label><input class="input" id="url" placeholder="https://example.com/article" type="text"/>
 <div class="label-with-meta"><label class="label" for="rawText">Content / notes</label><span class="field-meta" id="captureCount">0 characters</span></div><textarea class="textarea" dir="auto" id="rawText" required maxlength="100000" placeholder="Your selected text, article content, or notes…" rows="4"></textarea>
 <section class="image-attachments" id="imageAttachments" tabindex="0" aria-labelledby="imagesHeading" aria-label="Images. Paste an image with Ctrl+V.">
-<div class="attachment-toolbar"><h2 id="imagesHeading">Images <span id="imageCount"></span></h2><button class="text-button" id="chooseImagesBtn" type="button">+ Add images</button></div>
+<div class="attachment-toolbar"><h2 id="imagesHeading">Images</h2><span id="imageCount">0 / 6</span></div>
+<div class="image-actions"><button class="btn btn-secondary btn-sm" id="chooseImagesBtn" type="button">+ Add images</button><button class="btn btn-ghost btn-sm" id="pasteImageBtn" type="button">Paste from clipboard</button></div>
+<p class="attachment-help">PNG, JPG, WebP, GIF</p>
 <input id="imageFileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden/>
 <p class="v2-field-error" id="imageError" role="alert" hidden></p>
 <div class="image-grid" id="imageGrid" role="list" aria-label="Selected images" hidden></div>
@@ -158,10 +160,10 @@
 </div>
 </div>
 <div class="form-group" id="libraryDestination"><div class="section-heading"><h2>Your library</h2></div><div class="library-destination"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-document"/></svg><span>My Knowvia collection</span><span class="destination-included">Always included</span></div></div>
-<section id="syncReceipt" hidden aria-label="Save result"><span class="primary-save-result" role="status">Saved to Knowvia</span><p id="syncReceiptDetail" role="status" aria-live="polite"></p><div id="ticktickSyncRow" hidden><span>TickTick: </span><span id="ticktickSyncState"></span> <button class="text-button" id="ticktickSyncRetry" type="button" hidden>Retry TickTick</button></div><div id="notionSyncRow" hidden><span>Notion: </span><span id="notionSyncState"></span> <button class="text-button" id="notionSyncRetry" type="button" hidden>Retry Notion</button></div><button id="refreshSyncStatusBtn" class="text-button" type="button">Refresh status</button> <button id="openConfirmedNotionBtn" class="text-button" type="button" hidden>Open in Notion</button></section>
+<section id="syncReceipt" hidden aria-label="Save result"><div class="sync-primary-step" data-state="synced"><img class="sync-step-icon" src="assets/knowvia-mark.svg" alt=""/><span class="sync-step-name">Knowvia</span><span class="primary-save-result sync-step-state" role="status">Synchronized</span></div><p id="syncReceiptDetail" role="status" aria-live="polite"></p><div id="ticktickSyncRow" hidden><span>TickTick: </span><span id="ticktickSyncState"></span> <button class="text-button" id="ticktickSyncRetry" type="button" hidden>Retry TickTick</button></div><div id="notionSyncRow" hidden><span>Notion: </span><span id="notionSyncState"></span> <button class="text-button" id="notionSyncRetry" type="button" hidden>Retry Notion</button></div><button id="refreshSyncStatusBtn" class="text-button" type="button">Refresh status</button> <button id="openConfirmedNotionBtn" class="text-button" type="button" hidden>Open in Notion</button></section>
 <!-- Tags picker -->
 <div class="form-group compact-form-group" id="tagsField">
-<label class="label" id="tagsFieldLabel">
+<label class="label" id="tagsFieldLabel" for="tagInput">
                             Tags
                         </label>
 <div class="picker tags-picker">
@@ -317,7 +319,7 @@
 </main>
 <footer class="app-footer" id="appFooter">
 <div class="save-actions" id="saveActions"><button class="btn btn-primary" id="saveArticleBtn" type="button" disabled><svg class="save-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-download"/></svg><span id="saveButtonLabel">Save capture</span><kbd id="saveShortcut" aria-hidden="true">Ctrl S</kbd></button></div>
-<div aria-atomic="true" aria-live="polite" class="status-bar status-bar--info" id="statusBar" role="status"><span aria-hidden="true" class="status-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-check"/></svg></span><div class="status-copy"><strong id="statusTitle">Ready to capture</strong><span class="status-message" id="statusText">Your next good idea, kept close.</span></div><div class="status-progress" aria-hidden="true"><span></span></div></div>
+<div aria-atomic="true" aria-live="polite" class="status-bar status-bar--info" id="statusBar" role="status"><strong id="statusTitle">Ready to capture</strong><span aria-hidden="true" class="status-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-check"/></svg></span><div class="status-copy"><span class="status-message" id="statusText">Your next good idea, kept close.</span></div><div class="sync-primary-step" data-state="pending" hidden><img class="sync-step-icon" src="assets/knowvia-mark.svg" alt=""/><span class="sync-step-name">Knowvia</span><span class="sync-step-state">In progress</span></div><div class="status-progress" aria-hidden="true"><span></span></div></div>
 </footer>
 </div>
 </div>

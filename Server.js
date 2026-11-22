@@ -8,14 +8,11 @@ import { startWeeklyQuizCron } from './jobs/weeklyQuiz.js';
 
 // Load environment variables centrally
 // dotenv.config();
-
 // dotenv.config({path: 'D:\\Programming\\Back_end\\ticktick_extension\\config.env'})
-
 const DB = process.env.DATABASE;
 
 // console.log('[DB] DATABASE env variable:', DB ? 'Found' : 'NOT FOUND');
 // console.log('[DB] DB value:', DB || 'undefined');
-
 const PORT = process.env.PORT || 3000;
 
 console.log(
@@ -26,26 +23,20 @@ console.log(
         nodeEnv: process.env.NODE_ENV
     }
 );
+
 mongoose.connect(DB).then(async (con) =>
 {
     console.log("[DB] MongoDB connection successful");
-
     await startTelegramBot();
-
     startImageCleanupCron();
     startWeeklyEmailCron();
     startWeeklyQuizCron();
-    app.listen(
-        PORT,
-        "0.0.0.0",
-        () =>
-        {
-            console.log(`[SERVER] Server is running on port ${PORT}`);
-            console.log('[OAUTH] Redirect URI:', process.env.TICKTICK_REDIRECT_URI);
-        }
-    );
-})
-.catch((error) =>
+    app.listen(PORT, "0.0.0.0", () =>
+    {
+        console.log(`[SERVER] Server is running on port ${PORT}`);
+        console.log('[OAUTH] Redirect URI:', process.env.TICKTICK_REDIRECT_URI);
+    });
+}).catch((error) =>
 {
     console.error(
         "[DB] Connection Error:",
@@ -53,4 +44,3 @@ mongoose.connect(DB).then(async (con) =>
     );
     process.exit(1);
 });
-

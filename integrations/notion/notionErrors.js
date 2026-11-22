@@ -37,26 +37,16 @@ export const notionFailure = (code, details = {}) =>
 {
     const safeCode = typeof code === "string" && Object.hasOwn(notionErrors, code) ? code : "NOTION_SYNC_FAILED";
     const [statusCode, message] = notionErrors[safeCode];
-    return Object.assign(new Error(message),
-    {
-        code: safeCode,
-        statusCode,
-        ambiguous: Boolean(details.ambiguous),
-        ...(Number.isInteger(details.retryAfter) ?
+
+    return Object.assign(
+        new Error(message),
         {
-            retryAfter: details.retryAfter
-        } :
-        {}),
-        ...(details.resourceId ?
-        {
-            resourceId: details.resourceId
-        } :
-        {})
-    });
+            code: safeCode,
+            statusCode,
+            ambiguous: Boolean(details.ambiguous),
+            ...(Number.isInteger(details.retryAfter) ? { retryAfter: details.retryAfter } : {}),
+            ...(details.resourceId ? { resourceId: details.resourceId } : {})
+        });
 };
 
-export const safeNotionFailure = error => notionFailure(error?.code,
-{
-    ambiguous: error?.ambiguous,
-    retryAfter: error?.retryAfter
-});
+export const safeNotionFailure = error => notionFailure(error?.code, { ambiguous: error?.ambiguous, retryAfter: error?.retryAfter });

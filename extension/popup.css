@@ -91,7 +91,6 @@ svg { display: block; width: var(--icon-md); height: var(--icon-md); flex: none;
 .icon-button.small svg { width: var(--icon-sm); height: var(--icon-sm); }
 .main-scroll { flex: 1; min-height: 0; overflow: auto; padding: 2px 16px 8px; background: var(--surface); overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--ink-3) transparent; scroll-padding: 12px; }
 .main-scroll:focus-visible { outline: 2px solid var(--blue); outline-offset: -3px; }
-.has-scrolled .popup-header { box-shadow: 0 1px 0 var(--border-soft); }
 .has-more-content .save-actions { box-shadow: 0 -1px 0 var(--border-soft); }
 .panel { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 #panelSettings { display: none; }

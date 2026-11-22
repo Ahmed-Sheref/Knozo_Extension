@@ -5,11 +5,7 @@ import bot from "../jobs/telegramBot.js";
 
 const getUsersForWeeklyQuiz = async () =>
 {
-    return User.find(
-    {
-        receiveTelegramQuiz: true,
-        telegramChatId: { $exists: true, $ne: null }
-    });
+    return User.find({ receiveTelegramQuiz: true, telegramChatId: { $exists: true, $ne: null } });
 };
 
 const getUnsolvedQuizContents = async (userId) =>
@@ -20,9 +16,7 @@ const getUnsolvedQuizContents = async (userId) =>
         "quiz.question": { $exists: true },
         "quiz.isSolved": false,
         "options.includeInTelegramQuiz": true
-    })
-    .sort({ createdAt: -1 })
-    .limit(3);
+    }).sort({ createdAt: -1 }).limit(3);
 };
 
 const isValidQuiz = (content) =>
@@ -55,7 +49,9 @@ const sendQuizIntroMessage = async (user, quizCount) =>
     await bot.sendMessage(
         user.telegramChatId,
         `🧠 *Weekly Quiz Time!*\nYou have ${quizCount} question(s) to answer:`,
-        { parse_mode: "Markdown" }
+        {
+            parse_mode: "Markdown"
+        }
     );
 };
 
@@ -77,11 +73,11 @@ const sendQuizPoll = async ({ user, content }) =>
     if (!isValidQuiz(content))
     {
         console.log(`[QUIZ] Invalid quiz for content: ${content._id}`);
+
         return;
     }
 
     const correctOptionIndex = getCorrectOptionIndex(content);
-
     const poll = await bot.sendPoll(
         user.telegramChatId,
         content.quiz.question,
@@ -94,13 +90,7 @@ const sendQuizPoll = async ({ user, content }) =>
         }
     );
 
-    await createQuizPollRecord(
-    {
-        poll,
-        content,
-        user
-    });
-
+    await createQuizPollRecord({ poll, content, user });
     console.log(`[QUIZ] Quiz sent for: ${content.title}`);
 };
 
@@ -112,6 +102,7 @@ const sendQuizzesToUser = async (user) =>
     {
         console.log(`[QUIZ] No unsolved quizzes for ${user.userId}`);
         await sendNoQuizzesMessage(user);
+
         return;
     }
 
@@ -119,11 +110,7 @@ const sendQuizzesToUser = async (user) =>
 
     for (const content of contents)
     {
-        await sendQuizPoll(
-        {
-            user,
-            content
-        });
+        await sendQuizPoll({ user, content });
     }
 };
 
@@ -159,37 +146,26 @@ const handlePollAnswer = async (answer) =>
     if (!quizPoll)
     {
         console.log("[QUIZ] No poll found for ID:", answer.poll_id);
+
         return;
     }
-
     if (quizPoll.isAnswered)
     {
         console.log("[QUIZ] Poll already answered:", answer.poll_id);
+
         return;
     }
 
     await Promise.all(
-    [
-        QuizPoll.findByIdAndUpdate(
-            quizPoll._id,
-            {
-                isAnswered: true,
-                answeredAt: new Date()
-            }
-        ),
-        Content.findByIdAndUpdate(
-            quizPoll.contentId,
-            {
-                "quiz.isSolved": true
-            }
-        )
-    ]);
-
+        [
+            QuizPoll.findByIdAndUpdate(
+                quizPoll._id, { isAnswered: true, answeredAt: new Date() }
+            ),
+            Content.findByIdAndUpdate(
+                quizPoll.contentId, { "quiz.isSolved": true }
+            )
+        ]);
     console.log(`[QUIZ] Quiz solved for content: ${quizPoll.contentId}`);
 };
 
-export default 
-{
-    sendWeeklyQuizzes,
-    handlePollAnswer
-};
+export default { sendWeeklyQuizzes, handlePollAnswer };

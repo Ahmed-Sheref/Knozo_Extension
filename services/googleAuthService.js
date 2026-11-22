@@ -3,14 +3,11 @@ import User from "../Models/User.js";
 import AuthIdentity from "../Models/AuthIdentity.js";
 import GoogleOAuthState from "../Models/GoogleOAuthState.js";
 import OAuthExchange from "../Models/OAuthExchange.js";
-import {
-    getGoogleAuthUrl,
-    exchangeGoogleCode,
-    verifyGoogleIdentity
-} from "../auth/googleOAuth.js";
+import { getGoogleAuthUrl, exchangeGoogleCode, verifyGoogleIdentity } from "../auth/googleOAuth.js";
 import { createAppToken } from "../auth/jwt.js";
 
 const STATE_EXPIRY_MS = 10 * 60 * 1000;
+
 const EXCHANGE_EXPIRY_MS = 60 * 1000;
 
 // Log classifications only: OAuth errors may contain tokens, request bodies,
@@ -38,8 +35,8 @@ const callbackErrorDetails = (stage, error) =>
         stage,
         errorType: names.has(error?.name) ? error.name : "UnclassifiedError",
         code: Number.isSafeInteger(code) || networkCodes.has(code) ? code : null,
-        httpStatus: Number.isInteger(httpStatus) && httpStatus >= 100 && httpStatus <= 599
-            ? httpStatus : null,
+        httpStatus: Number.isInteger(httpStatus) && httpStatus >= 100 && httpStatus <= 599 ?
+            httpStatus : null,
         providerError: providerCodes.has(providerError) ? providerError : null
     };
 };
@@ -61,40 +58,25 @@ const generateAppUserId = () =>
 
 const getAllowedRedirects = () =>
 {
-    return (process.env.ALLOWED_EXTENSION_REDIRECT_URIS || "")
-        .split(",")
-        .map((uri) => uri.trim())
-        .filter(Boolean);
+    return (process.env.ALLOWED_EXTENSION_REDIRECT_URIS || "").split(",").map((uri) => uri.trim()).filter(Boolean);
 };
 
-const resolveOrCreateGoogleUser = async (
+const resolveOrCreateGoogleUser = async ({ providerSubject, email, UserModel, AuthIdentityModel }) =>
 {
-    providerSubject,
-    email,
-    UserModel,
-    AuthIdentityModel
-}) =>
-{
-    const existingIdentity = await AuthIdentityModel.findOne(
-    {
-        provider: "google",
-        providerSubject
-    });
+    const existingIdentity = await AuthIdentityModel.findOne({ provider: "google", providerSubject });
 
     if (existingIdentity)
     {
-        const existingUser = await UserModel.findOne(
-        {
-            userId: existingIdentity.userId
-        });
+        const existingUser = await UserModel.findOne({ userId: existingIdentity.userId });
 
         if (!existingUser)
         {
             const missingUserError = new Error("Authenticated user not found");
+
             missingUserError.statusCode = 401;
+
             throw missingUserError;
         }
-
         if (!existingUser.email && email)
         {
             existingUser.email = email;
@@ -104,20 +86,11 @@ const resolveOrCreateGoogleUser = async (
         return existingUser;
     }
 
-    const newUser = await UserModel.create(
-    {
-        userId: generateAppUserId(),
-        email: email || null
-    });
+    const newUser = await UserModel.create({ userId: generateAppUserId(), email: email || null });
 
     try
     {
-        await AuthIdentityModel.create(
-        {
-            userId: newUser.userId,
-            provider: "google",
-            providerSubject
-        });
+        await AuthIdentityModel.create({ userId: newUser.userId, provider: "google", providerSubject });
 
         return newUser;
     }
@@ -127,18 +100,11 @@ const resolveOrCreateGoogleUser = async (
 
         if (error?.code === 11000)
         {
-            const concurrentIdentity = await AuthIdentityModel.findOne(
-            {
-                provider: "google",
-                providerSubject
-            });
+            const concurrentIdentity = await AuthIdentityModel.findOne({ provider: "google", providerSubject });
 
             if (concurrentIdentity)
             {
-                const concurrentUser = await UserModel.findOne(
-                {
-                    userId: concurrentIdentity.userId
-                });
+                const concurrentUser = await UserModel.findOne({ userId: concurrentIdentity.userId });
 
                 if (concurrentUser)
                 {
@@ -153,20 +119,28 @@ const resolveOrCreateGoogleUser = async (
 
 export const createGoogleAuthService = (dependencies = {}) =>
 {
-    const {
+    const
+    {
         UserModel = User,
-        AuthIdentityModel = AuthIdentity,
-        GoogleOAuthStateModel = GoogleOAuthState,
-        OAuthExchangeModel = OAuthExchange,
-        getGoogleAuthUrlFn = getGoogleAuthUrl,
-        exchangeGoogleCodeFn = exchangeGoogleCode,
-        verifyGoogleIdentityFn = verifyGoogleIdentity,
-        getAllowedRedirectsFn = getAllowedRedirects,
-        createAppTokenFn = createAppToken
+            AuthIdentityModel = AuthIdentity,
+            GoogleOAuthStateModel = GoogleOAuthState,
+            OAuthExchangeModel = OAuthExchange,
+            getGoogleAuthUrlFn = getGoogleAuthUrl,
+            exchangeGoogleCodeFn = exchangeGoogleCode,
+            verifyGoogleIdentityFn = verifyGoogleIdentity,
+            getAllowedRedirectsFn = getAllowedRedirects,
+            createAppTokenFn = createAppToken
     } = dependencies;
 
-    const reply = (statusCode, body) => ({ statusCode, body });
-    const redirect = redirectUrl => ({ redirectUrl });
+    const reply = (statusCode, body) =>
+    {
+        return { statusCode, body };
+    };
+
+    const redirect = redirectUrl =>
+    {
+        return { redirectUrl };
+    };
 
     const startGoogleAuth = async (query) =>
     {
@@ -176,13 +150,8 @@ export const createGoogleAuthService = (dependencies = {}) =>
 
             if (!redirect_uri)
             {
-                return reply(400,
-                {
-                    status: "error",
-                    message: "Missing extension redirect_uri"
-                });
+                return reply(400, { status: "error", message: "Missing extension redirect_uri" });
             }
-
             if (
                 typeof redirect_uri !== "string" ||
                 typeof client_nonce !== "string" ||
@@ -191,20 +160,11 @@ export const createGoogleAuthService = (dependencies = {}) =>
                 !/^[a-f0-9]{64}$/.test(code_challenge)
             )
             {
-                return reply(400,
-                {
-                    status: "error",
-                    message: "Invalid OAuth parameters"
-                });
+                return reply(400, { status: "error", message: "Invalid OAuth parameters" });
             }
-
             if (!getAllowedRedirectsFn().includes(redirect_uri))
             {
-                return reply(400,
-                {
-                    status: "error",
-                    message: "Unauthorized redirect URI"
-                });
+                return reply(400, { status: "error", message: "Unauthorized redirect URI" });
             }
 
             const state = randomBytes(32).toString("base64url");
@@ -223,12 +183,7 @@ export const createGoogleAuthService = (dependencies = {}) =>
                 expiresAt: new Date(Date.now() + STATE_EXPIRY_MS)
             });
 
-            const authUrl = getGoogleAuthUrlFn(
-            {
-                state,
-                nonce: googleNonce,
-                codeChallenge: googleCodeChallenge
-            });
+            const authUrl = getGoogleAuthUrlFn({ state, nonce: googleNonce, codeChallenge: googleCodeChallenge });
 
             return redirect(authUrl);
         }
@@ -236,17 +191,14 @@ export const createGoogleAuthService = (dependencies = {}) =>
         {
             console.error("[GOOGLE OAUTH] Failed to initialize OAuth");
 
-            return reply(500,
-            {
-                status: "error",
-                message: "Failed to initialize Google OAuth"
-            });
+            return reply(500, { status: "error", message: "Failed to initialize Google OAuth" });
         }
     };
 
     const completeGoogleAuth = async (query) =>
     {
         let stage = "validate_callback";
+
         try
         {
             const { code, state, error: oauthError } = query;
@@ -259,65 +211,37 @@ export const createGoogleAuthService = (dependencies = {}) =>
                 !/^[A-Za-z0-9_-]{32,128}$/.test(state)
             )
             {
-                return reply(400,
-                {
-                    status: "error",
-                    message: "Missing or invalid code or state"
-                });
+                return reply(400, { status: "error", message: "Missing or invalid code or state" });
             }
 
             stage = "load_oauth_state";
-            const savedState = await GoogleOAuthStateModel.findOneAndDelete(
-            {
-                stateHash: hashValue(state),
-                expiresAt:
-                {
-                    $gt: new Date()
-                }
-            }).select("+googleCodeVerifier");
+
+            const savedState = await GoogleOAuthStateModel.findOneAndDelete({ stateHash: hashValue(state), expiresAt: { $gt: new Date() } }).select("+googleCodeVerifier");
 
             if (!savedState || !savedState.googleCodeVerifier)
             {
-                return reply(400,
-                {
-                    status: "error",
-                    message: "Invalid, expired, or already used OAuth state"
-                });
+                return reply(400, { status: "error", message: "Invalid, expired, or already used OAuth state" });
             }
-
             if (!getAllowedRedirectsFn().includes(savedState.extensionRedirectUri))
             {
-                return reply(400,
-                {
-                    status: "error",
-                    message: "Unauthorized OAuth redirect"
-                });
+                return reply(400, { status: "error", message: "Unauthorized OAuth redirect" });
             }
 
             stage = "exchange_google_code";
-            const idToken = await exchangeGoogleCodeFn(
-            {
-                code,
-                codeVerifier: savedState.googleCodeVerifier
-            });
+
+            const idToken = await exchangeGoogleCodeFn({ code, codeVerifier: savedState.googleCodeVerifier });
 
             stage = "verify_google_identity";
-            const identity = await verifyGoogleIdentityFn(
-            {
-                idToken,
-                expectedNonce: savedState.googleNonce
-            });
+
+            const identity = await verifyGoogleIdentityFn({ idToken, expectedNonce: savedState.googleNonce });
 
             if (!identity?.providerSubject || typeof identity.providerSubject !== "string")
             {
-                return reply(401,
-                {
-                    status: "error",
-                    message: "Invalid Google identity"
-                });
+                return reply(401, { status: "error", message: "Invalid Google identity" });
             }
 
             stage = "resolve_user";
+
             const user = await resolveOrCreateGoogleUser(
             {
                 providerSubject: identity.providerSubject,
@@ -325,7 +249,6 @@ export const createGoogleAuthService = (dependencies = {}) =>
                 UserModel,
                 AuthIdentityModel
             });
-
             const exchangeCode = randomBytes(32).toString("base64url");
 
             stage = "create_extension_exchange";
@@ -336,9 +259,10 @@ export const createGoogleAuthService = (dependencies = {}) =>
                 userId: user.userId,
                 expiresAt: new Date(Date.now() + EXCHANGE_EXPIRY_MS)
             });
-
             stage = "redirect_to_extension";
+
             const finalRedirectUrl = new URL(savedState.extensionRedirectUri);
+
             finalRedirectUrl.searchParams.set("exchange_code", exchangeCode);
             finalRedirectUrl.searchParams.set("client_nonce", savedState.clientNonce);
 
@@ -353,11 +277,7 @@ export const createGoogleAuthService = (dependencies = {}) =>
 
             const statusCode = error?.statusCode === 401 ? 401 : 500;
 
-            return reply(statusCode,
-            {
-                status: "error",
-                message: "Google authentication failed"
-            });
+            return reply(statusCode, { status: "error", message: "Google authentication failed" });
         }
     };
 
@@ -376,69 +296,33 @@ export const createGoogleAuthService = (dependencies = {}) =>
                 !/^[a-f0-9]{64}$/.test(pkceVerifier)
             )
             {
-                return reply(400,
-                {
-                    status: "error",
-                    message: "Invalid OAuth exchange parameters"
-                });
+                return reply(400, { status: "error", message: "Invalid OAuth exchange parameters" });
             }
 
             const codeChallenge = createHash("sha256").update(pkceVerifier).digest("hex");
-
-            const savedExchange = await OAuthExchangeModel.findOneAndDelete(
-            {
-                codeHash: hashValue(exchangeCode),
-                codeChallenge,
-                expiresAt:
-                {
-                    $gt: new Date()
-                }
-            });
+            const savedExchange = await OAuthExchangeModel.findOneAndDelete({ codeHash: hashValue(exchangeCode), codeChallenge, expiresAt: { $gt: new Date() } });
 
             if (!savedExchange)
             {
-                return reply(400,
-                {
-                    status: "error",
-                    message: "Invalid, expired, or already used exchange code"
-                });
+                return reply(400, { status: "error", message: "Invalid, expired, or already used exchange code" });
             }
 
-            const user = await UserModel.findOne(
-            {
-                userId: savedExchange.userId
-            });
+            const user = await UserModel.findOne({ userId: savedExchange.userId });
 
             if (!user)
             {
-                return reply(401,
-                {
-                    status: "error",
-                    message: "OAuth user not found"
-                });
+                return reply(401, { status: "error", message: "OAuth user not found" });
             }
 
             const appToken = createAppTokenFn(user);
 
-            return reply(200,
-            {
-                status: "success",
-                data:
-                {
-                    userId: user.userId,
-                    token: appToken
-                }
-            });
+            return reply(200, { status: "success", data: { userId: user.userId, token: appToken } });
         }
         catch (error)
         {
             console.error("[GOOGLE OAUTH] Exchange failed");
 
-            return reply(500,
-            {
-                status: "error",
-                message: "Failed to exchange OAuth code"
-            });
+            return reply(500, { status: "error", message: "Failed to exchange OAuth code" });
         }
     };
 

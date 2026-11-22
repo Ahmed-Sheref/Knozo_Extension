@@ -14,6 +14,5 @@ export const startWeeklyEmailCron = () =>
             console.error("[EMAIL] Weekly email job failed:", error.message);
         }
     });
-
     console.log("[EMAIL] Weekly email cron started.");
 };

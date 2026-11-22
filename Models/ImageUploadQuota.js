@@ -9,6 +9,9 @@ const schema = new mongoose.Schema(
     count: { type: Number, required: true },
     expiresAt: { type: Date, required: true }
 });
+
 schema.index({ userId: 1, day: 1 }, { unique: true });
+
 schema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+
 export default mongoose.model("ImageUploadQuota", schema);

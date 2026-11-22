@@ -1,12 +1,12 @@
 import axios from 'axios';
 
 const TICKTICK_AUTH_URL = 'https://ticktick.com/oauth/authorize';
+
 const TICKTICK_TOKEN_URL = 'https://ticktick.com/oauth/token';
+
 const TICKTICK_API_URL = 'https://api.ticktick.com/open/v1';
 
-
 // Build OAuth URL
-
 export const getAuthUrl = (state) =>
 {
     const params = new URLSearchParams(
@@ -21,30 +21,17 @@ export const getAuthUrl = (state) =>
     return `${TICKTICK_AUTH_URL}?${params.toString()}`;
 };
 
-
-
 // Exchange code -> access token
-
 export const exchangeToken = async (code) =>
 {
     try
     {
         const credentials = Buffer.from(`${process.env.TICKTICK_CLIENT_ID}:${process.env.TICKTICK_CLIENT_SECRET}`).toString('base64');
-
         const response = await axios.post(
             TICKTICK_TOKEN_URL,
-            new URLSearchParams(
+            new URLSearchParams({ code, grant_type: 'authorization_code', redirect_uri: process.env.TICKTICK_REDIRECT_URI }),
             {
-                code,
-                grant_type: 'authorization_code',
-                redirect_uri: process.env.TICKTICK_REDIRECT_URI
-            }),
-            {
-                headers:
-                {
-                    'Authorization': `Basic ${credentials}`,
-                    'Content-Type': 'application/x-www-form-urlencoded'
-                }
+                headers: { 'Authorization': `Basic ${credentials}`, 'Content-Type': 'application/x-www-form-urlencoded' }
             }
         );
 
@@ -61,7 +48,6 @@ export const createTickTickTask = async (accessToken, { title, rawText, tags, pr
     try
     {
         // const projectId = projectId;
-
         const response = await axios.post(
             `${TICKTICK_API_URL}/task`,
             {
@@ -79,6 +65,7 @@ export const createTickTickTask = async (accessToken, { title, rawText, tags, pr
         );
 
         console.log('[TICKTICK] Task created:', response.data.id);
+
         return response.data;
     }
     catch (error)
@@ -89,16 +76,14 @@ export const createTickTickTask = async (accessToken, { title, rawText, tags, pr
 
 export const getTickTickProjects = async (accessToken) =>
 {
-    const response = await fetch("https://api.ticktick.com/open/v1/project", 
-    {
-        method: "GET",
-        redirect: "error",
-        signal: AbortSignal.timeout(15000),
-        headers: 
+    const response = await fetch(
+        "https://api.ticktick.com/open/v1/project",
         {
-            Authorization: `Bearer ${accessToken}`
-        }
-    });
+            method: "GET",
+            redirect: "error",
+            signal: AbortSignal.timeout(15000),
+            headers: { Authorization: `Bearer ${accessToken}` }
+        });
 
     if (!response.ok)
     {
@@ -108,7 +93,7 @@ export const getTickTickProjects = async (accessToken) =>
     return response.json();
 };
 
-export const createTickTickProject = async (accessToken,projectName) =>
+export const createTickTickProject = async (accessToken, projectName) =>
 {
     const response = await fetch(
         "https://api.ticktick.com/open/v1/project",
@@ -116,13 +101,7 @@ export const createTickTickProject = async (accessToken,projectName) =>
             method: "POST",
             redirect: "error",
             signal: AbortSignal.timeout(15000),
-
-            headers:
-            {
-                Authorization: `Bearer ${accessToken}`,
-                "Content-Type": "application/json"
-            },
-
+            headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
             body: JSON.stringify(
             {
                 name: projectName,
@@ -132,7 +111,6 @@ export const createTickTickProject = async (accessToken,projectName) =>
             })
         }
     );
-
     const data = await response.json();
 
     if (!response.ok)

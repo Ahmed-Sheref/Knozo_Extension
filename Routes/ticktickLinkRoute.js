@@ -18,6 +18,7 @@ const errors = {
 export const createTickTickLinkRouter = ({ service = ticktickLinkService, authenticate = requireAuth } = {}) =>
 {
     const router = express.Router();
+
     router.use((req, res, next) =>
     {
         res.set("Cache-Control", "no-store");
@@ -25,17 +26,26 @@ export const createTickTickLinkRouter = ({ service = ticktickLinkService, authen
         res.set("Referrer-Policy", "no-referrer");
         next();
     });
+
     const respondError = (res, error) =>
     {
-        const [status, message] = Object.hasOwn(errors, error?.code)
-            ? errors[error.code] : [500, "TickTick linking failed"];
+        const [status, message] = Object.hasOwn(errors, error?.code) ?
+            errors[error.code] : [500, "TickTick linking failed"];
+
         return res.status(status).json({ status: "error", message });
     };
+
     router.post("/link", authenticate, async (req, res) =>
     {
         try
         {
-            const data = await service.startLink({ userId: req.user.userId,redirectUri: req.body?.redirect_uri, clientNonce: req.body?.client_nonce });
+            const data = await service.startLink(
+            {
+                userId: req.user.userId,
+                redirectUri: req.body?.redirect_uri,
+                clientNonce: req.body?.client_nonce
+            });
+
             return res.status(200).json({ status: "success", data });
         }
         catch (error)
@@ -47,8 +57,8 @@ export const createTickTickLinkRouter = ({ service = ticktickLinkService, authen
     {
         try
         {
-            const result = await service.completeLink({ state: req.query.state,
-                code: req.query.code, providerError: req.query.error });
+            const result = await service.completeLink({ state: req.query.state, code: req.query.code, providerError: req.query.error });
+
             return res.redirect(result.redirectUrl);
         }
         catch (error)
@@ -56,6 +66,7 @@ export const createTickTickLinkRouter = ({ service = ticktickLinkService, authen
             return respondError(res, error);
         }
     });
+
     return router;
 };
 

@@ -21,38 +21,42 @@
             const previous = document.getElementById("previousSave");
             const footer = document.getElementById("appFooter");
             const detail = document.getElementById("syncReceiptDetail");
-            section.querySelector(".primary-save-result").textContent = "Knowvia ✓";
+            section.querySelector(".primary-save-result").textContent = labels.synced;
             const refresh = document.getElementById("refreshSyncStatusBtn");
             const heading = document.createElement("strong");
             heading.id = "syncProgressHeading";
             heading.setAttribute("role", "status");
             section.prepend(heading);
+            const dismiss = document.createElement("button");
+            dismiss.type = "button";
+            dismiss.id = "dismissSyncReceiptBtn";
+            dismiss.className = "icon-button";
+            dismiss.setAttribute("aria-label", "Dismiss save result");
+            dismiss.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-close"/></svg>';
+            section.prepend(dismiss);
             const openTickTick = document.createElement("button");
             openTickTick.type = "button";
             openTickTick.id = "openConfirmedTickTickBtn";
             openTickTick.className = "text-button";
             openTickTick.textContent = "Open TickTick";
             openTickTick.title = "Open the TickTick app. A verified direct task link is unavailable.";
-            const actions = document.createElement("details");
-            actions.id = "savedContentActions";
-            const actionSummary = document.createElement("summary");
-            actionSummary.textContent = "View saved content";
-            const actionLinks = document.createElement("div");
-            actionLinks.setAttribute("aria-label", "Saved destinations");
-            actionLinks.append(document.getElementById("openConfirmedNotionBtn"), openTickTick);
-            actions.append(actionSummary, actionLinks);
-            section.append(actions);
-            actions.addEventListener("keydown", event =>
+            for (const provider of ["notion", "ticktick"])
             {
-                if (event.key !== "Escape") return;
-                event.preventDefault();
-                actions.open = false;
-                actionSummary.focus();
-            });
-            document.addEventListener("click", event =>
-            {
-                if (actions.open && !actions.contains(event.target)) actions.open = false;
-            });
+                const row = document.getElementById(`${provider}SyncRow`);
+                const name = row.firstElementChild;
+                name.className = "sync-step-name";
+                name.textContent = provider === "notion" ? "Notion" : "TickTick";
+                const icon = document.createElement("span");
+                icon.className = `sync-step-icon ${provider}-logo`;
+                icon.setAttribute("aria-hidden", "true");
+                icon.innerHTML = `<svg viewBox="0 0 24 24"><use href="#icon-${provider}"/></svg>`;
+                row.prepend(icon);
+                const state = document.getElementById(`${provider}SyncState`);
+                state.classList.add("sync-step-state");
+                state.setAttribute("role", "status");
+                state.setAttribute("aria-live", "polite");
+                row.append(provider === "notion" ? document.getElementById("openConfirmedNotionBtn") : openTickTick);
+            }
             let receipt = null,
                 timer = null,
                 busy = false,
@@ -73,14 +77,25 @@
             const cooldownTimers = new Set();
             const requested = state => state?.requested === true && state.status !== "not_requested";
             const retryable = state => requested(state) && state.retryable === true && ["failed", "partial"].includes(state.status);
+            const canDismiss = () => receipt?.data && !busy &&
+                [receipt.data.ticktick, receipt.data.notion].filter(requested).every(state =>
+                    ["synced", "failed", "partial", "uncertain"].includes(state.status) &&
+                    ![state.textStatus, state.imageStatus].some(status => ["queued", "pending"].includes(status)));
+            const persist = target => deps.writeLocal(KEY, {
+                userId: target.owner.userId,
+                contentId: target.contentId,
+                destinations: target.destinations,
+                dismissed: target.dismissed === true,
+                reviewRequired: target.reviewRequired === true
+            });
+            let dismissal = null;
             const asPrevious = () =>
             {
-                if (!receipt || historical) return;
+                if (!receipt || historical || receipt.dismissed) return;
                 epoch++;
                 clearTimeout(timer);
                 busy = false;
                 historical = true;
-                actions.open = false;
                 previous.hidden = false;
                 previous.open = false;
                 previous.append(section);
@@ -88,13 +103,19 @@
             };
             const render = () =>
             {
-                section.hidden = !receipt;
+                section.hidden = !receipt || receipt.dismissed === true;
+                footer.classList.toggle("result-dismissed", receipt?.dismissed === true);
+                dismiss.hidden = !canDismiss();
+                dismiss.disabled = Boolean(dismissal);
                 refresh.disabled = busy;
                 refresh.textContent = busy ? "Checking…" : "Check status";
                 const states = [receipt?.data?.ticktick, receipt?.data?.notion].filter(requested);
                 const active = states.some(state => ["queued", "pending"].includes(state.status));
                 const attention = states.some(state => ["failed", "partial", "uncertain"].includes(state.status));
                 const complete = receipt?.data && states.every(state => state.status === "synced");
+                // Stop automatic requests at the existing bound, not the save's
+                // pending presentation. A lookup failure is not completion.
+                deps.onProgress?.(Boolean(receipt && !historical && active));
                 heading.textContent = statusUnavailable ? "Saved · check sync status" : active ? "Syncing selected destinations…" : attention ? "Saved · some copies need attention" : complete ? "Saved successfully" : "Saved · checking copies…";
                 section.dataset.progress = statusUnavailable ? "unknown" : active ? "pending" : attention ? "attention" : "complete";
                 openTickTick.hidden = !KnowviaProviderLinks.ticktick(receipt?.data?.ticktick);
@@ -109,26 +130,18 @@
                     row.hidden = !requested(state);
                     row.dataset.state = state?.status || "unknown";
                     text.textContent = state ? labels[state.status] || "Status unavailable" : "";
-                    if (["queued", "pending"].includes(state?.status)) text.textContent = provider === "ticktick" ? "TickTick · Saving…" : "Notion · Saving…";
-                    if (state?.status === "synced") text.textContent = provider === "ticktick" ? "TickTick ✓" : "Notion ✓";
-                    if (requested(state) && (state.status === "uncertain" || statusUnavailable && state.status === "unknown"))
-                        text.textContent = busy ? "Checking status…" : "Couldn't confirm status";
-                    else if (state?.status === "failed") text.textContent = "Couldn't save";
                     if (provider === "notion")
                     {
-                        if (state?.imageStatus === "expired") text.textContent = state.textStatus === "synced" ? "Text saved · source images expired" : "Source images expired";
-                        else if (state?.imageStatus === "failed") text.textContent = state.textStatus === "synced" ? "Text saved · images need attention" : "Images need attention";
-                        else if (state?.imageStatus === "pending" && state?.textStatus === "synced") text.textContent = "Text saved · sending images…";
-                        else if (state?.imageStatus === "uncertain") text.textContent = state.textStatus === "synced" ? "Text saved · image status unconfirmed" : "Image status unconfirmed";
+                        if (state?.imageStatus === "expired") text.textContent = `${labels.partial} · images expired`;
+                        else if (state?.imageStatus === "failed") text.textContent = `${state.textStatus === "synced" ? labels.partial : labels.failed} · images need attention`;
+                        else if (state?.imageStatus === "pending" && state?.textStatus === "synced") text.textContent = `${labels.pending} · images`;
+                        else if (state?.imageStatus === "uncertain") text.textContent = `${labels.uncertain} · images`;
                     }
-                    row.firstElementChild.hidden = text.textContent.includes(provider === "ticktick" ? "TickTick" : "Notion");
                     retry.hidden = !retryable(state) || statusUnavailable;
                     retry.disabled = busy || deps.isBlocked() || cooldown[provider] > Date.now();
                 }
                 const open = document.getElementById("openConfirmedNotionBtn");
                 open.hidden = !requested(receipt?.data?.notion) || receipt?.data?.notion?.status !== "synced" || !safeNotion(receipt?.data?.notion?.pageUrl);
-                actions.hidden = open.hidden && openTickTick.hidden;
-                if (actions.hidden) actions.open = false;
                 window.KnowviaV2?.sync(receipt?.data || null);
             };
             const read = async () =>
@@ -154,12 +167,7 @@
                     const needsReview = [result.data.ticktick, result.data.notion].some(state => state.status === "uncertain");
                     detail.textContent = needsReview ? "A copy may already exist. Check the destination before retrying." :
                         "Export status";
-                    void deps.writeLocal(KEY,
-                    {
-                        userId: target.owner.userId,
-                        contentId: target.contentId,
-                        destinations: target.destinations, imageRetained: target.imageRetained
-                    }).catch(() => {});
+                    void persist(target).catch(() => {});
                     const active = [result.data.ticktick, result.data.notion].some(state => ["queued", "pending"].includes(state.status));
                     if (active && polls++ < 12) timer = setTimeout(() => void read(), 1500);
                     else if (active)
@@ -242,8 +250,63 @@
             };
             refresh.addEventListener("click", () =>
             {
+                if (receipt?.dismissed)
+                {
+                    receipt.dismissed = false;
+                    receipt.reviewRequired = false;
+                    dismissal?.animation?.cancel();
+                    void persist(receipt).catch(() => {});
+                }
                 polls = 0;
                 void read();
+            });
+            const dismissResult = async () =>
+            {
+                if (dismissal || section.hidden || !canDismiss()) return;
+                const target = receipt;
+                if (!await current(target.owner) || target !== receipt || dismissal || !canDismiss()) return;
+                const operation = {};
+                dismissal = operation;
+                dismiss.disabled = true;
+                target.dismissed = true;
+                target.reviewRequired = [target.data.ticktick, target.data.notion].filter(requested)
+                    .some(state => ["failed", "partial", "uncertain"].includes(state.status) ||
+                        [state.textStatus, state.imageStatus].some(status => ["failed", "partial", "uncertain", "expired"].includes(status)));
+                try
+                {
+                    await persist(target);
+                    const stored = await deps.readLocal(KEY);
+                    if (stored?.userId !== target.owner.userId || stored.contentId !== target.contentId || stored.dismissed !== true)
+                        throw new Error("Dismissal was not persisted.");
+                }
+                catch
+                {
+                    target.dismissed = false;
+                    if (target === receipt) { notice = "Could not dismiss this result. Try again."; detail.textContent = notice; }
+                    if (dismissal === operation) dismissal = null;
+                    render();
+                    return;
+                }
+                if (!matchMedia("(prefers-reduced-motion: reduce)").matches && target === receipt)
+                {
+                    operation.animation = section.animate([{ opacity: 1 }, { opacity: 0, transform: "translateY(3px)" }], { duration: 120, easing: "ease-out" });
+                    await operation.animation.finished.catch(() => {});
+                }
+                if (dismissal === operation) dismissal = null;
+                if (target !== receipt || !target.dismissed) return;
+                previous.open = false;
+                previous.hidden = !target.reviewRequired;
+                render();
+                const save = document.getElementById("saveArticleBtn");
+                (save.disabled ? document.getElementById("title") : save).focus({ preventScroll: true });
+            };
+            dismiss.addEventListener("click", () => void dismissResult());
+            document.addEventListener("keydown", event =>
+            {
+                if (event.key !== "Escape" || event.defaultPrevented || section.hidden || !canDismiss() ||
+                    document.querySelector('dialog[open], [aria-expanded="true"]')) return;
+                event.preventDefault();
+                void dismissResult();
             });
             openTickTick.addEventListener("click", () =>
             {
@@ -272,6 +335,21 @@
             });
             previous.addEventListener("toggle", () =>
             {
+                // Collapsing a dismissed result is presentation only; it must
+                // not interrupt any existing read-only status work.
+                if (receipt?.dismissed && !previous.open) return;
+                if (receipt?.dismissed && previous.open)
+                {
+                    receipt.dismissed = false;
+                    receipt.reviewRequired = false;
+                    historical = true;
+                    previous.append(section);
+                    void persist(receipt).catch(() => {});
+                    render();
+                    polls = 0;
+                    void read();
+                    return;
+                }
                 if (!historical) return;
                 if (previous.open) { polls = 0; void read(); }
                 else clearTimeout(timer);
@@ -279,13 +357,14 @@
             window.addEventListener("pagehide", () =>
             {
                 epoch++;
+                dismissal?.animation?.cancel();
                 clearTimeout(timer);
                 for (const timeout of cooldownTimers) clearTimeout(timeout);
                 cooldownTimers.clear();
             });
             return {
                 previous: asPrevious,
-                async saved(contentId, destinations, imageRetained = false, initialStatus = null)
+                async saved(contentId, destinations, initialStatus = null)
                 {
                     if (!/^[a-f0-9]{24}$/i.test(contentId)) return;
                     const operation = ++epoch;
@@ -297,7 +376,8 @@
                     statusUnavailable = false;
                     notice = "";
                     historical = false;
-                    actions.open = false;
+                    dismissal?.animation?.cancel();
+                    dismissal = null;
                     previous.hidden = true;
                     previous.open = false;
                     footer.append(section);
@@ -305,7 +385,6 @@
                         contentId,
                         owner,
                         destinations,
-                        imageRetained,
                         data: destinations ? Object.fromEntries(["ticktick", "notion"].map(provider => [provider, {
                             requested: Boolean(destinations[provider]?.enabled),
                             status: destinations[provider]?.enabled ? "queued" : "not_requested",
@@ -316,12 +395,7 @@
                         receipt.data = initialStatus;
                     detail.textContent = "Checking sync status…";
                     render();
-                    void deps.writeLocal(KEY,
-                    {
-                        userId: receipt.owner.userId,
-                        contentId,
-                        destinations, imageRetained
-                    }).catch(() => {});
+                    void persist(receipt).catch(() => {});
                     if (!destinations || destinations.ticktick?.enabled || destinations.notion?.enabled)
                     {
                         void read();
@@ -332,12 +406,23 @@
                     const stored = await deps.readLocal(KEY),
                         owner = await deps.getOwner();
                     if (receipt || !owner.isSignedIn || stored?.userId !== owner.userId || !/^[a-f0-9]{24}$/i.test(stored.contentId)) return;
-                    receipt = { contentId: stored.contentId, owner, destinations: stored.destinations, imageRetained: stored.imageRetained === true, data: null };
-                    asPrevious();
+                    receipt = { contentId: stored.contentId, owner, destinations: stored.destinations, data: null,
+                        dismissed: stored.dismissed === true, reviewRequired: stored.reviewRequired === true };
+                    if (receipt.dismissed)
+                    {
+                        historical = true;
+                        previous.hidden = !receipt.reviewRequired;
+                        previous.open = false;
+                        previous.append(section);
+                        render();
+                    }
+                    else asPrevious();
                 },
                 reset()
                 {
                     epoch++;
+                    dismissal?.animation?.cancel();
+                    dismissal = null;
                     clearTimeout(timer);
                     receipt = null;
                     historical = false;

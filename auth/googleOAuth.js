@@ -1,4 +1,3 @@
-
 import { OAuth2Client } from "google-auth-library";
 
 const getGoogleClient = () =>
@@ -12,12 +11,7 @@ const getGoogleClient = () =>
         throw new Error("Google OAuth configuration is missing");
     }
 
-    return new OAuth2Client(
-    {
-        clientId,
-        clientSecret,
-        redirectUri
-    });
+    return new OAuth2Client({ clientId, clientSecret, redirectUri });
 };
 
 const getGoogleAuthUrl = ({ state, nonce, codeChallenge }) =>
@@ -49,12 +43,7 @@ const exchangeGoogleCode = async ({ code, codeVerifier }) =>
     }
 
     const client = getGoogleClient();
-
-    const { tokens } = await client.getToken(
-    {
-        code,
-        codeVerifier
-    });
+    const { tokens } = await client.getToken({ code, codeVerifier });
 
     if (!tokens.id_token)
     {
@@ -72,13 +61,7 @@ const verifyGoogleIdentity = async ({ idToken, expectedNonce }) =>
     }
 
     const client = getGoogleClient();
-
-    const ticket = await client.verifyIdToken(
-    {
-        idToken,
-        audience: process.env.GOOGLE_CLIENT_ID
-    });
-
+    const ticket = await client.verifyIdToken({ idToken, audience: process.env.GOOGLE_CLIENT_ID });
     const payload = ticket.getPayload();
 
     if (!payload?.sub || payload.nonce !== expectedNonce)
@@ -93,7 +76,7 @@ const verifyGoogleIdentity = async ({ idToken, expectedNonce }) =>
     };
 };
 
-export 
+export
 {
     getGoogleAuthUrl,
     exchangeGoogleCode,

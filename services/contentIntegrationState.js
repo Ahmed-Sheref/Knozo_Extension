@@ -8,8 +8,8 @@ export const buildInitialIntegrationStates = destinations =>
     if (destinations.ticktick.enabled)
     {
         const options = destinations.ticktick.options;
-        integrations.ticktick =
-        {
+
+        integrations.ticktick = {
             status: "queued",
             projectId: destinations.ticktick.projectId,
             aiStatus: options.useAiSummary || options.useAiTags ? "pending" : "not_requested"
