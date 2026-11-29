@@ -4,7 +4,8 @@ import {MongoClient,BSON} from 'mongodb';
 import {randomBytes,createCipheriv,createDecipheriv,createHash} from 'node:crypto';
 import {gzipSync,gunzipSync} from 'node:zlib';
 import {readFile,writeFile,mkdir} from 'node:fs/promises';
-import {join} from 'node:path';
+import {join,basename} from 'node:path';
+import {createBackupStorage} from '../services/backupStorageService.js';
 const directory=process.env.KNOZO_BACKUP_DIRECTORY||'/srv/knozo/backups';
 const key=Buffer.from((await readFile(process.env.KNOZO_BACKUP_KEY_FILE||'/etc/knozo/backup.key','utf8')).trim(),'base64');
 if(key.length!==32)throw new Error('A separate 32-byte backup key is required');
@@ -41,6 +42,7 @@ if(process.argv[2]==='--verify'){
   await writeFile(path,encrypted,{mode:0o600,flag:'wx'});
   const restored=decode(await readFile(path));
   if(!createHash('sha256').update(restored).digest().equals(createHash('sha256').update(plain).digest()))throw new Error('Backup readback mismatch');
-  console.log(JSON.stringify({backup:path,verified:true,collections:collections.length,documents:collections.reduce((n,c)=>n+c.documents.length,0),bytes:encrypted.length}));
+  const remote=await createBackupStorage().upload(encrypted,basename(path));
+  console.log(JSON.stringify({backup:path,verified:true,remote,collections:collections.length,documents:collections.reduce((n,c)=>n+c.documents.length,0),bytes:encrypted.length}));
  }finally{await session?.endSession();await client.close();}
 }

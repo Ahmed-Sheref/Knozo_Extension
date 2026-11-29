@@ -1,5 +1,6 @@
 [Unit]
 Description=Encrypted Knozo database snapshot
+OnFailure=knozo-ops-alert@%n.service
 After=network-online.target
 Wants=network-online.target
 

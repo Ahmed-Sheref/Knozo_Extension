@@ -1,0 +1,12 @@
+[Unit]
+Description=Record Knozo operational failure
+
+[Service]
+Type=oneshot
+User=azureuser
+WorkingDirectory=/srv/knozo/current
+ExecStart=/opt/node-v24.22.3-linux-x64/bin/node scripts/record-ops-failure.mjs %i
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/srv/knozo/backups

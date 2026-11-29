@@ -14,6 +14,8 @@ for (const file of files) await cp(file, join(target, file));
 await mkdir(join(target, 'scripts'), { recursive: true });
 await cp('scripts/report-weekly-reading.mjs', join(target, 'scripts/report-weekly-reading.mjs'));
 await cp('scripts/backup-database.mjs', join(target, 'scripts/backup-database.mjs'));
+await cp('scripts/check-production-health.mjs', join(target, 'scripts/check-production-health.mjs'));
+await cp('scripts/record-ops-failure.mjs', join(target, 'scripts/record-ops-failure.mjs'));
 await buildExtension(mode, join(target, 'extension'));
 const manifest = [];
 async function walk(dir, prefix = '') {
