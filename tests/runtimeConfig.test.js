@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile } from 'node:fs/promises';
 import { runtimeConfig, testerAllowed } from '../config/runtime.js';
 import { originSecurity } from '../middleware/originSecurity.js';
 import { buildExtension } from '../scripts/build-extension.mjs';
@@ -29,6 +29,7 @@ test('browser origin policy rejects unexpected origins and allows only configure
     }
 });
 test('production extension build has separate API/dashboard origins and rejects localhost', async () => {
+    await mkdir('.tmp/artifacts', { recursive: true });
     const parent = await mkdtemp('.tmp/artifacts/config-test-');
     const target = await buildExtension('production', parent + '/extension', {});
     const config = await readFile(target + '/api-config.js', 'utf8');
@@ -43,6 +44,7 @@ test('production extension build has separate API/dashboard origins and rejects 
 });
 
 test('development build explicitly restores local API and dashboard links',async()=>{
+    await mkdir('.tmp/artifacts', { recursive: true });
     const parent=await mkdtemp('.tmp/artifacts/local-config-test-');
     const target=await buildExtension('development',parent+'/extension',{});
     assert.match(await readFile(target+'/api-config.js','utf8'),/http:\/\/localhost:3000\/api\/v1/);
