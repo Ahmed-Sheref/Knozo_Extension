@@ -18,6 +18,18 @@ router.post("/projects", requireAuth, asyncHandler(integrationControl.createProj
 
 router.get("/tags", requireAuth, asyncHandler(contentControl.getUserTags));
 
+router.get(
+    "/saved",
+    requireAuth,
+    asyncHandler(contentControl.getSavedByUrl)
+);
+
+router.post(
+    "/suggestions",
+    requireAuth,
+    asyncHandler(contentControl.getTagSuggestions)
+);
+
 router.get("/user/:userId", asyncHandler(contentControl.getContentByUserId));
 
 export default router;

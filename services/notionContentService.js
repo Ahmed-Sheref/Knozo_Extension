@@ -65,6 +65,37 @@ export const createNotionContentService = (
         {
             throw notionFailure("NOTION_SYNC_IN_PROGRESS");
         }
+        if (state.errorCode === "NOTION_SYNC_CONFLICT")
+        {
+            throw notionFailure("NOTION_SYNC_CONFLICT");
+        }
+
+        const blockConflict = async () =>
+        {
+            try
+            {
+                await ContentModel.findOneAndUpdate(
+                {
+                    ...owner,
+                    ...(Number.isInteger(content.__v) ? { __v: content.__v } : {}),
+                    "integrations.notion.claim": null,
+                    "integrations.notion.pageId": state.pageId || null,
+                    "integrations.notion.status": { $nin: ["pending", "synced", "uncertain"] }
+                },
+                {
+                    $set: { "integrations.notion.errorCode": "NOTION_SYNC_CONFLICT" }
+                },
+                {
+                    new: true
+                }).select("_id");
+            }
+            catch
+            {
+                console.error("[NOTION] Conflict state persistence needs attention");
+            }
+
+            throw notionFailure("NOTION_SYNC_CONFLICT");
+        };
 
         const { connection } = await credentials.getForUser({ userId });
         const selection = selectedNotionDestination(connection);
@@ -89,7 +120,7 @@ export const createNotionContentService = (
                 requested.connectionIdentity !== connection.providerAccountId ||
                 requested.workspaceId !== connection.workspaceId))
         {
-            throw notionFailure("NOTION_SYNC_CONFLICT");
+            await blockConflict();
         }
         if (state.pageId && state.status !== "partial")
         {
@@ -114,7 +145,7 @@ export const createNotionContentService = (
                 state.blocksWritten < 0 ||
                 state.blocksWritten > mapped.blocks.length))
         {
-            throw notionFailure("NOTION_SYNC_CONFLICT");
+            await blockConflict();
         }
         if (content.images?.length && content.imageNotionIncluded !== false)
         {
@@ -147,7 +178,7 @@ export const createNotionContentService = (
                 existing.in_trash ||
                 notionId(existing.parent?.[selection.type === "page" ? "page_id" : "data_source_id"]) !== selection.id)
             {
-                throw notionFailure("NOTION_SYNC_CONFLICT");
+                await blockConflict();
             }
         }
 
@@ -163,6 +194,7 @@ export const createNotionContentService = (
             claimed = await ContentModel.findOneAndUpdate(
             {
                 ...owner,
+                ...(Number.isInteger(content.__v) ? { __v: content.__v } : {}),
                 "integrations.notion.claim": null,
                 "integrations.notion.pageId": pageId,
                 "integrations.notion.status": { $nin: ["pending", "synced", "uncertain"] }

@@ -63,7 +63,7 @@ export const createTickTickContentService = (
 
         const state = content.integrations?.ticktick || {};
 
-        if (state.status === "synced" && state.taskId)
+        if (state.status === "synced" && typeof state.taskId === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(state.taskId))
         {
             return { status: "synced", taskId: state.taskId };
         }
@@ -76,7 +76,7 @@ export const createTickTickContentService = (
         {
             throw ticktickFailure("TICKTICK_NOT_REQUESTED");
         }
-        if (state.status === "uncertain")
+        if (state.status === "uncertain" || state.status === "synced" || state.taskId)
         {
             throw ticktickFailure("TICKTICK_SYNC_UNCERTAIN");
         }
@@ -89,9 +89,10 @@ export const createTickTickContentService = (
         const claimed = await ContentModel.findOneAndUpdate(
         {
             ...owner,
+            ...(Number.isInteger(content.__v) ? { __v: content.__v } : {}),
             "destinations.ticktick.enabled": true,
             "integrations.ticktick.claim": null,
-            "integrations.ticktick.status": { $nin: ["pending", "synced", "uncertain"] }
+            "integrations.ticktick.status": { $nin: ["pending", "synced", "partial", "uncertain"] }
         },
         {
             $set:
@@ -146,37 +147,38 @@ export const createTickTickContentService = (
                 throw ticktickFailure("TICKTICK_NOT_CONNECTED");
             }
 
-            const projects = await getProjects(token);
+            const projectId = content.destinations.ticktick.projectId;
 
-            if (!Array.isArray(projects) || !projects.some(project => project?.id === content.destinations.ticktick.projectId))
+            // No list chosen: TickTick files the task in the Inbox. Only a chosen
+            // list is verified against the account before the write.
+            if (projectId)
             {
-                throw ticktickFailure("TICKTICK_PROJECT_UNAVAILABLE");
+                const projects = await getProjects(token);
+
+                if (!Array.isArray(projects) || !projects.some(project => project?.id === projectId))
+                {
+                    throw ticktickFailure("TICKTICK_PROJECT_UNAVAILABLE");
+                }
             }
 
             const options = content.destinations.ticktick.options || {};
             let tags = normalizeTags(options.tags || []);
-            let summary = null;
-            let aiStatus = "not_requested";
+            const summary = typeof content.summary === "string" && content.summary.trim() ? content.summary.trim() : null;
+            let aiStatus = summary ? "generated" : content.aiStatus || "not_requested";
 
-            if (options.useAiSummary || options.useAiTags)
+            if (options.useAiTags)
             {
                 aiStatus = "failed";
 
                 try
                 {
-                    const generated = await analyze(content.rawText);
+                    const generated = await analyze(content.rawText, { includeSummary: false });
 
-                    if (options.useAiSummary && typeof generated.summary === "string" && generated.summary.trim())
-                    {
-                        summary = generated.summary.slice(0, 20000);
-                    }
                     if (options.useAiTags && Array.isArray(generated.ai_tags))
                     {
                         tags = normalizeTags([...tags, ...generated.ai_tags.filter(tag => typeof tag === "string").slice(0, 30)]);
                     }
-                    if ((!options.useAiSummary ||
-                            summary) && (
-                            !options.useAiTags ||
+                    if ((!options.useAiTags ||
                             Array.isArray(generated.ai_tags) &&
                             generated.ai_tags.some(tag => typeof tag === "string" &&
                                 tag.trim())))
@@ -195,7 +197,7 @@ export const createTickTickContentService = (
                 phase: "creating",
                 summary,
                 tags,
-                aiStatus
+                aiStatus: !summary && content.aiStatus === "failed" ? "failed" : aiStatus
             });
             writing = true;
 
@@ -246,8 +248,22 @@ export const createTickTickContentService = (
         }
         catch (error)
         {
-            // Never reclaim a lost write acknowledgement, 5xx, or failed persistence.
-            const definitive = [400, 401, 403, 404, 422, 429].includes(error?.response?.status);
+            // Only a recognized provider rejection proves a sent write failed.
+            // Proxy errors, timeouts and malformed responses remain ambiguous.
+            const status = error?.response?.status;
+            const rejection = error?.response?.data;
+            const definitive = [400, 401, 403, 404, 422, 429].includes(status) &&
+                typeof rejection?.errorCode === "string" &&
+                /^(invalid_request|invalid_token|unauthorized|forbidden|access_denied|not_found|invalid_project|validation_error|rate_limit_exceeded|exceed_rate_limit|exceed_query_limit)$/i.test(rejection.errorCode) &&
+                !rejection.id && !rejection.taskId && !rejection.additional_data?.committed_resource_id;
+
+            console.error(
+                "[TICKTICK] Sync failed",
+                {
+                    code: writing && !definitive ? "TICKTICK_SYNC_UNCERTAIN" : "TICKTICK_SYNC_FAILED",
+                    status: Number.isInteger(status) ? status : null
+                });
+
             const uncertain = writing && !definitive;
             const code = uncertain ? "TICKTICK_SYNC_UNCERTAIN" : ["TICKTICK_NOT_CONNECTED", "TICKTICK_PROJECT_UNAVAILABLE"].includes(error?.code) ? error.code : "TICKTICK_SYNC_FAILED";
 

@@ -23,15 +23,15 @@ export const createPostContentCreationService = (
     syncNotion = input => notionContentService.syncIfSelected(input)
 } = {}) =>
 {
-    const runPostCreationTasks = ({ content }) =>
+    const runPostCreationTasks = ({ content, destinations = content.destinations }) =>
     {
         const input = { userId: content.userId, contentId: content._id };
 
-        if (content.destinations?.ticktick?.enabled)
+        if (destinations?.ticktick?.enabled)
         {
             void Promise.resolve().then(() => syncTickTick(input)).catch(reportTickTickFailure);
         }
-        if (content.destinations?.notion?.enabled)
+        if (destinations?.notion?.enabled)
         {
             void Promise.resolve().then(() => syncNotion(input)).catch(reportNotionFailure);
         }

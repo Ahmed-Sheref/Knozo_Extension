@@ -6,6 +6,8 @@ import axios from "axios";
 import jwt from "jsonwebtoken";
 import User from "../Models/User.js";
 import Content from "../Models/Content.js";
+import WebSession from "../Models/WebSession.js";
+import { hashWebToken, randomWebToken } from "../auth/webSecurity.js";
 import ConnectedAccount from "../Models/ConnectedAccount.js";
 import { encryptProviderToken } from "../auth/providerTokenEncryption.js";
 import ticktickContentService from "../services/ticktickContentService.js";
@@ -13,6 +15,7 @@ import notionCredentials from "../services/notionCredentials.js";
 import notionDestinationService from "../services/notionDestinationService.js";
 import notionContentService from "../services/notionContentService.js";
 import { Completions } from "groq-sdk/resources/chat/completions";
+import summaries from "../services/contentSummaryService.js";
 
 // Loading the existing AI module requires a key, even when AI is disabled.
 // Use a test-only placeholder rather than loading developer credentials.
@@ -44,7 +47,18 @@ function fixture(t, { connected = false, token = connected ? "test-ticktick-toke
     userExists = true, projects = [{ id: "reading-project" }],
     syncFails = false, createFails = false, commitFails = false, updateFails = false, encrypted = false } = {})
 {
+    const previousAiKey = process.env.GROQ_API_KEY;
+    process.env.GROQ_API_KEY = "test-only-no-external-requests";
+    t.after(() => {
+        if (previousAiKey === undefined) delete process.env.GROQ_API_KEY;
+        else process.env.GROQ_API_KEY = previousAiKey;
+    });
     const events = [];
+    // This fixture isolates transaction/provider behavior. Quotas and automatic
+    // summaries are exercised with real MongoDB in planUsageMongo.integration.
+    t.mock.method(summaries, "prepare", async () => ({ summary: null, status: "not_requested", existing: true }));
+    t.mock.method(summaries, "finish", async () => {});
+    t.mock.method(summaries, "release", async () => {});
     const persisted = new Map();
     let staged = [];
     let inTransaction = false;
@@ -53,6 +67,25 @@ function fixture(t, { connected = false, token = connected ? "test-ticktick-toke
         tickTickConnected: connected, tickTickAccessToken: encrypted ? null : token
     } : null;
     const session = {
+
+stage(document)
+{
+    const key = String(document._id);
+
+    const index = staged.findIndex(
+        item => String(item._id) === key
+    );
+
+    if (index === -1)
+    {
+        staged.push(document);
+    }
+    else
+    {
+        staged[index] = document;
+    }
+},
+
         startTransaction() { events.push("start"); inTransaction = true; },
         async commitTransaction() {
             events.push("commit");
@@ -67,6 +100,13 @@ function fixture(t, { connected = false, token = connected ? "test-ticktick-toke
     t.mock.method(console, "log", () => {});
     const errors = t.mock.method(console, "error", () => {});
     t.mock.method(mongoose, "startSession", async () => session);
+    t.mock.method(Content.prototype, 'save', async function(options) {
+        assert.equal(options.session, session);
+        assert.equal(session.inTransaction(), true);
+        await this.validate();
+        session.stage(this);
+        return this;
+    });
     let linkedAccount = null;
     if (encrypted)
     {
@@ -117,10 +157,49 @@ function fixture(t, { connected = false, token = connected ? "test-ticktick-toke
         if (syncFails) throw new Error("TickTick unavailable");
         return { data: { id: "ticktick-task-1" } };
     });
-    const read = t.mock.method(Content, "findOne", filter => ({ select: async () => {
-        const doc = persisted.get(String(filter._id));
-        return doc?.userId === filter.userId ? structuredClone(doc) : null;
-    } }));
+
+const read = t.mock.method(Content, "findOne", filter =>
+{
+    return {
+        session(value)
+        {
+            assert.equal(value, session);
+            return this;
+        },
+        sort()
+        {
+            return this;
+        },
+
+        select: async () =>
+        {
+            if (filter.url)
+            {
+                const matches = [...persisted.values()]
+                    .filter(document =>
+                        document.userId === filter.userId &&
+                        document.url === filter.url
+                    );
+
+                matches.sort((first, second) =>
+                    new Date(second.updatedAt || second.createdAt || 0) -
+                    new Date(first.updatedAt || first.createdAt || 0)
+                );
+
+                return matches.length
+                    ? new Content(matches[0])
+                    : null;
+            }
+
+            const doc = persisted.get(String(filter._id));
+
+            return doc?.userId === filter.userId
+                ? structuredClone(doc)
+                : null;
+        }
+    };
+});
+
     const update = t.mock.method(Content, "findOneAndUpdate", (filter, changes) => ({ select: async () => {
         events.push("integration-update");
         if (updateFails) throw new Error("Integration metadata update failed");
@@ -140,7 +219,17 @@ function fixture(t, { connected = false, token = connected ? "test-ticktick-toke
     t.mock.method(notionCredentials, "getForUser", async () => ({ connection: { accountId: "account", providerAccountId: "identity", workspaceId: "workspace",
         destination: { id: "11111111-1111-1111-1111-111111111111", type: "page", selectionId: "22222222-2222-2222-2222-222222222222" } } }));
     t.mock.method(notionDestinationService, "verify", async () => ({}));
-    return { events, persisted, create, fetchProjects, task, update, userLookup, errors };
+    return {
+    events,
+    persisted,
+    session,
+    create,
+    fetchProjects,
+    task,
+    update,
+    userLookup,
+    errors
+};
 }
 
 function assertNoSave(f)
@@ -169,8 +258,8 @@ for (const project of ["omitted", null, ""])
         assert.equal(saved.integrations.tickTickId, null);
         assert.deepEqual(result.ai, { summary: null, tags: ["nodejs", "express"], quiz: null });
         assert.deepEqual(saved.options, {
-            useSummaryAi: false, useTagsAi: false, useQuiz: false,
-            includeInWeeklyEmail: false, includeInTelegramQuiz: false,
+            useSummaryAi: true, useTagsAi: false, useQuiz: false,
+            includeInWeeklyEmail: true, includeInTelegramQuiz: false,
             mergeSummaryWithContent: false
         });
         assert.equal(f.fetchProjects.mock.callCount(), 0);
@@ -235,6 +324,7 @@ test("the primary content response does not await a slow Notion multi-batch oper
 
 test("legacy AI response remains compatible while original text and library-only intent are preserved", async t => {
     const f = fixture(t);
+    t.mock.method(summaries, "prepare", async () => ({ summary: "A concise recap.", existing: true, aiData: { summary: "A concise recap.", ai_tags: ["mongodb"], quiz: { question: "Which database?", options: ["MongoDB", "Redis", "Postgres", "SQLite"], correctAnswer: "MongoDB" } } }));
     t.mock.method(Completions.prototype, "create", async () => ({ choices: [{ message: { content: JSON.stringify({
         summary: "A concise recap.", ai_tags: ["mongodb"], quiz: { question: "Which database?", options: ["MongoDB", "Redis", "Postgres", "SQLite"], correctAnswer: "MongoDB" }
     }) } }] }));
@@ -254,9 +344,9 @@ test("legacy AI response remains compatible while original text and library-only
     assert.equal(res.body.data.content.rawText, validPayload.rawText);
     assert.deepEqual(res.body.data.content.options.toObject(), {
         useSummaryAi: true, useTagsAi: true, useQuiz: true,
-        mergeSummaryWithContent: true, includeInWeeklyEmail: true, includeInTelegramQuiz: true
+        mergeSummaryWithContent: true, includeInWeeklyEmail: true, includeInTelegramQuiz: false
     });
-    assert.deepEqual(Object.keys(res.body.data).sort(), ["ai", "content", "syncStatus"]);
+    assert.deepEqual(Object.keys(res.body.data).sort(), ["ai", "content", "summaryLimitReached", "syncStatus"]);
 
 });
 
@@ -335,10 +425,10 @@ for (const failure of ["createFails", "commitFails"])
     });
 }
 
-function invokeApp({ method = "POST", path = "/api/v1/content", body = {}, token } = {})
+function invokeApp({ method = "POST", path = "/api/v1/content", body = {}, token, headers = {} } = {})
 {
     return new Promise((resolve, reject) => {
-        const req = { method, url: path, socket: { remoteAddress: "127.0.0.1" }, headers: token ? { authorization: `Bearer ${token}` } : {}, body };
+        const req = { method, url: path, socket: { remoteAddress: "127.0.0.1" }, headers: { ...headers, ...(token ? { authorization: `Bearer ${token}` } : {}) }, body };
         const res = {
             statusCode: 200,
             setHeader() {},
@@ -383,6 +473,59 @@ test("Google-authenticated save owns content using JWT identity, never body.user
     assert.equal(res.body.status, "success");
     assert.equal(res.body.data.content.userId, ownerId);
     assert.equal([...f.persisted.values()][0].userId, ownerId);
+    assert.equal(f.task.mock.callCount(), 0);
+});
+
+test("extension Bearer save appears in the same owner's paginated and searchable web library", async t => {
+    const f = fixture(t);
+    for (const [key, value] of Object.entries({ WEB_ORIGIN: "https://knowvia.example", GOOGLE_WEB_REDIRECT_URI: "https://knowvia.example/web/auth/google/callback" })) {
+        const previous = process.env[key];
+        process.env[key] = value;
+        t.after(() => { if (previous === undefined) delete process.env[key]; else process.env[key] = previous; });
+    }
+    const saved = await invokeApp({ token: authenticatedToken(t), body: { ...validPayload, userId: "spoofed-owner" } });
+    assert.equal(saved.statusCode, 201);
+    const webToken = randomWebToken();
+    t.mock.method(WebSession, "findOne", async filter => {
+        assert.equal(filter.tokenHash, hashWebToken(webToken));
+        return { userId: ownerId, expiresAt: new Date(Date.now() + 60000) };
+    });
+    t.mock.method(Content, "countDocuments", async filter => {
+        assert.deepEqual(filter, { userId: ownerId });
+        return [...f.persisted.values()].filter(item => item.userId === filter.userId).length;
+    });
+    t.mock.method(Content, "find", filter => {
+        if (filter.$text) {
+            assert.deepEqual(filter, { userId: ownerId, $text: { $search: "keeping" } });
+            return {
+                select(value) { assert.equal(value.rawText, 1); assert.deepEqual(value.score, { $meta: "textScore" }); return this; },
+                sort(value) { assert.deepEqual(value, { score: { $meta: "textScore" }, createdAt: -1, _id: -1 }); return this; },
+                limit(value) { assert.equal(value, 21); return this; },
+                maxTimeMS(value) { assert.equal(value, 5000); return this; },
+                async lean() { return [...f.persisted.values()].filter(item => item.userId === filter.userId); }
+            };
+        }
+        assert.deepEqual(filter, { userId: ownerId });
+        return {
+            sort(value) { assert.deepEqual(value, { createdAt: -1, _id: -1 }); return this; },
+            skip(value) { assert.equal(value, 0); return this; },
+            limit(value) { assert.equal(value, 20); return this; },
+            select(value) { assert.equal(value, "_id title url createdAt tags"); return this; },
+            async lean() { return [...f.persisted.values()].filter(item => item.userId === filter.userId); }
+        };
+    });
+    const library = await invokeApp({ method: "GET", path: "/web/api/library?page=1&limit=20", headers: { cookie: `__Host-knowvia_web=${webToken}` } });
+    assert.equal(library.statusCode, 200);
+    assert.equal(library.body.data.total, 1);
+    assert.equal(library.body.data.pages, 1);
+    assert.equal(library.body.data.items[0].id, String(saved.body.data.content._id));
+    assert.equal(library.body.data.items[0].title, validPayload.title);
+    assert.deepEqual(library.body.data.items[0].tags, ["nodejs", "express"]);
+    const search = await invokeApp({ method: "GET", path: "/web/api/search?q=keeping", headers: { cookie: `__Host-knowvia_web=${webToken}` } });
+    assert.equal(search.statusCode, 200);
+    assert.equal(search.body.data.items[0].id, String(saved.body.data.content._id));
+    assert.equal(search.body.data.items[0].excerpt, validPayload.rawText);
+    assert.equal(search.body.data.hasMore, false);
     assert.equal(f.task.mock.callCount(), 0);
 });
 
@@ -614,4 +757,300 @@ test("retained images can accompany Notion text without requesting Notion image 
     assert.equal(saved.imageNotionIncluded, false);
     assert.equal(saved.imageRetention, true);
     assert.equal(result.syncStatus.notion.imageStatus, undefined);
+});
+
+
+test("updating existing content preserves previous provider copies", async t =>
+{
+    const f = fixture(t, { connected: true });
+
+    const pageId = "11111111-1111-4111-8111-111111111111";
+
+    const saved = new Content(
+    {
+        userId: ownerId,
+        title: "Previous title",
+        url: validPayload.url,
+        rawText: "Previous article",
+        listName: "saved-list",
+        tags: ["oldtag"],
+        summary: "Existing summary",
+
+        options:
+        {
+            useSummaryAi: true,
+            useTagsAi: true,
+            useQuiz: false,
+            includeInWeeklyEmail: true,
+            includeInTelegramQuiz: false,
+            mergeSummaryWithContent: false
+        },
+
+        destinations:
+        {
+            ticktick:
+            {
+                enabled: true,
+                projectId: "reading-project"
+            },
+            notion:
+            {
+                enabled: true,
+                id: pageId,
+                type: "page",
+                selectionId: "22222222-2222-4222-8222-222222222222",
+                connectionId: "account",
+                connectionIdentity: "identity",
+                workspaceId: "workspace"
+            }
+        },
+
+        integrations:
+        {
+            tickTickId: "task-existing",
+            tickTickProjectId: "reading-project",
+
+            ticktick:
+            {
+                status: "synced",
+                phase: "complete",
+                taskId: "task-existing",
+                projectId: "reading-project"
+            },
+
+            notion:
+            {
+                status: "synced",
+                phase: "complete",
+                pageId,
+                pageUrl: `https://www.notion.so/${pageId.replaceAll("-", "")}`,
+                destinationId: pageId,
+                destinationType: "page",
+                connectionId: "account",
+                connectionIdentity: "identity",
+                workspaceId: "workspace",
+                contentHash: "existing-hash",
+                blocksWritten: 1,
+                totalBlocks: 1
+            }
+        }
+    });
+
+    f.persisted.set(String(saved._id), saved.toObject());
+
+    t.mock.method(Content.prototype, "save", async function(options)
+    {
+        assert.equal(options.session, f.session);
+        assert.equal(f.session.inTransaction(), true);
+
+        f.session.stage(this);
+
+        return this;
+    });
+
+    const notionSync = t.mock.method(
+        notionContentService,
+        "syncIfSelected",
+        async () => ({ status: "synced" })
+    );
+
+    const result = await contentService.createContent(
+    {
+        ...validPayload,
+        updateExisting: true,
+        user_input: "#newtag",
+
+        destinations:
+        {
+            ticktick: { enabled: false },
+            notion: { enabled: false }
+        }
+    });
+
+    await settle();
+
+    assert.equal(String(result.content._id), String(saved._id));
+
+    assert.equal(result.updatedExisting, true);
+
+    assert.deepEqual(
+        result.preservedProviders,
+        ["ticktick", "notion"]
+    );
+
+    assert.equal(result.providerCopiesUnchanged, true);
+
+    assert.equal(result.content.rawText, validPayload.rawText);
+
+    assert.equal(result.content.listName, "saved-list");
+
+    assert.ok(!result.content.tags.includes("oldtag"), "removed tags must stay removed");
+    assert.ok(result.content.tags.includes("newtag"));
+
+    assert.equal(result.content.summary, "Existing summary");
+
+    assert.equal(result.content.options.useSummaryAi, true, "an existing article keeps its summary preference");
+
+    assert.equal(
+        result.content.integrations.ticktick.taskId,
+        "task-existing"
+    );
+
+    assert.equal(
+        result.content.integrations.notion.pageId,
+        pageId
+    );
+
+    assert.equal(result.content.destinations.ticktick.enabled, true);
+    assert.equal(result.content.destinations.notion.enabled, true);
+
+    assert.equal(f.create.mock.callCount(), 0);
+    assert.equal(f.task.mock.callCount(), 0);
+    assert.equal(notionSync.mock.callCount(), 0);
+});
+
+test("updating existing content can add a new provider without replacing the record", async t =>
+{
+    const f = fixture(t);
+
+    const saved = new Content(
+    {
+        userId: ownerId,
+        title: "Previous title",
+        url: validPayload.url,
+        rawText: "Previous article",
+        destinations:
+        {
+            ticktick: { enabled: false },
+            notion: { enabled: false }
+        }
+    });
+
+    f.persisted.set(String(saved._id), saved.toObject());
+
+    t.mock.method(Content.prototype, "save", async function(options)
+    {
+        assert.equal(options.session, f.session);
+        f.session.stage(this);
+        return this;
+    });
+
+    const notionSync = t.mock.method(
+        notionContentService,
+        "syncIfSelected",
+        async ({ userId, contentId }) =>
+        {
+            assert.equal(userId, ownerId);
+            assert.ok(f.persisted.has(String(contentId)));
+
+            return { status: "synced" };
+        }
+    );
+
+    const result = await contentService.createContent(
+    {
+        ...validPayload,
+        updateExisting: true,
+        destinations: notionIntent
+    });
+
+    await settle();
+
+    assert.equal(String(result.content._id), String(saved._id));
+    assert.equal(result.updatedExisting, true);
+
+    assert.deepEqual(result.preservedProviders, []);
+
+    assert.equal(result.content.destinations.notion.enabled, true);
+
+    assert.equal(notionSync.mock.callCount(), 1);
+    assert.equal(f.task.mock.callCount(), 0);
+    assert.equal(f.create.mock.callCount(), 0);
+});
+
+test("existing content cannot be modified during active provider synchronization", async t =>
+{
+    const f = fixture(t);
+
+    const saved = new Content(
+    {
+        userId: ownerId,
+        title: "Previous title",
+        url: validPayload.url,
+        rawText: "Previous article",
+
+        destinations:
+        {
+            ticktick: { enabled: false },
+            notion:
+            {
+                enabled: true,
+                id: "11111111-1111-4111-8111-111111111111",
+                type: "page"
+            }
+        },
+
+        integrations:
+        {
+            notion:
+            {
+                status: "pending",
+                claim: "active-claim",
+                phase: "creating"
+            }
+        }
+    });
+
+    f.persisted.set(String(saved._id), saved.toObject());
+
+    await assert.rejects(
+        contentService.createContent(
+        {
+            ...validPayload,
+            updateExisting: true,
+            destinations:
+            {
+                ticktick: { enabled: false },
+                notion: { enabled: false }
+            }
+        }),
+        error => error.statusCode === 409
+    );
+
+    assert.equal(f.create.mock.callCount(), 0);
+    assert.equal(f.events.includes("start"), false);
+    assert.equal(f.task.mock.callCount(), 0);
+});
+
+for (const provider of ["ticktick", "notion"])
+for (const status of ["pending", "uncertain", "partial"])
+test(`re-save never resets old ${provider} ${status} work`, async t => {
+    const f = fixture(t);
+    const saved = new Content({ userId: ownerId, title: "Previous", rawText: "Keep original", url: validPayload.url,
+        destinations: { [provider]: { enabled: true } },
+        integrations: { [provider]: { status, claim: "durable-claim", lastAttemptAt: new Date(0) } } });
+    f.persisted.set(String(saved._id), saved.toObject());
+    const before = JSON.stringify(f.persisted.get(String(saved._id)));
+    await assert.rejects(contentService.createContent({ ...validPayload, updateExisting: true,
+        destinations: { ticktick: { enabled: false }, notion: { enabled: false } } }), { statusCode: 409 });
+    assert.equal(JSON.stringify(f.persisted.get(String(saved._id))), before);
+    assert.equal(f.task.mock.callCount(), 0);
+    assert.equal(f.events.includes("commit"), false);
+});
+
+test("a provider claim acquired between initial read and transaction prevents re-save", async t => {
+    const f = fixture(t);
+    const saved = new Content({ userId: ownerId, title: "Before", rawText: "Keep original", url: validPayload.url });
+    f.persisted.set(String(saved._id), saved.toObject());
+    const start = f.session.startTransaction.bind(f.session);
+    f.session.startTransaction = () => {
+        const doc = f.persisted.get(String(saved._id));
+        doc.integrations.ticktick = { status: "pending", claim: "concurrent-worker" };
+        start();
+    };
+    await assert.rejects(contentService.createContent({ ...validPayload, updateExisting: true }), { statusCode: 409 });
+    assert.equal(f.persisted.get(String(saved._id)).title, "Before");
+    assert.equal(f.persisted.get(String(saved._id)).integrations.ticktick.claim, "concurrent-worker");
+    assert.ok(f.events.includes("abort"));
+    assert.equal(f.task.mock.callCount(), 0);
 });

@@ -1,0 +1,23 @@
+{
+  "articles": [
+    { "key": "memory", "title": "Sleep and memory", "rawText": "Deep sleep consolidates memories and supports long-term learning. Rest helps the brain retain information studied during the day." },
+    { "key": "focus", "title": "التركيز أثناء العمل", "rawText": "يساعد إغلاق الإشعارات وتخصيص وقت للعمل العميق على تقليل التشتت وزيادة التركيز. المقاطعات المتكررة تقلل جودة إنجاز المهام." },
+    { "key": "database", "title": "MongoDB compound indexes", "rawText": "Compound indexes support queries across multiple fields. Put the tenant identifier in the filter to isolate each user's documents. Transactions commit related writes atomically." },
+    { "key": "garden", "title": "Growing tomatoes", "rawText": "Tomato plants need sunlight, soil nutrients and regular watering. Prune damaged leaves to support healthy garden plants." },
+    { "key": "reading", "title": "المراجعة المتباعدة", "rawText": "تساعد مراجعة المعلومات على فترات متباعدة واسترجاعها من الذاكرة على تثبيت التعلم. القراءة دون استرجاع ليست كافية للاحتفاظ بالمعلومات." },
+    { "key": "retry", "title": "Reliable background jobs", "rawText": "An outbox persists job intent with database changes. Workers acquire leases and retry transient failures with exponential backoff. An ambiguous external write needs reconciliation to avoid duplicate records." },
+    { "key": "private", "owner": "other-evaluation-owner", "title": "Private sleep notes", "rawText": "Deep sleep consolidates memories. This other tenant's article must never appear in evaluation-owner results." }
+  ],
+  "queries": [
+    { "q": "كيف يساعد النوم على تثبيت المعلومات؟", "expected": ["memory"], "category": "arabic-to-english" },
+    { "q": "How can I avoid distractions at work?", "expected": ["focus"], "category": "english-to-arabic" },
+    { "q": "الراحة وتذكر ما تعلمته", "expected": ["memory"], "category": "arabic-synonym" },
+    { "q": "remember information by reviewing it over time", "expected": ["reading"], "category": "english-synonym" },
+    { "q": "كيف تمنع database indexes تسرب بيانات المستخدمين؟", "expected": ["database"], "category": "mixed-technical" },
+    { "q": "MongoDB compound indexes", "expected": ["database"], "category": "exact-technical" },
+    { "q": "What happens if the process crashes before exporting saved content?", "expected": ["retry"], "category": "paraphrase" },
+    { "q": "spaced repetition and recall", "expected": ["reading"], "category": "cross-language-terminology" },
+    { "q": "watering vegetables in a garden", "expected": ["garden"], "category": "unrelated-control" },
+    { "q": "quantum chromodynamics scattering amplitudes", "expected": [], "category": "missing-low-confidence" }
+  ]
+}

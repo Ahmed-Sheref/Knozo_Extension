@@ -13,10 +13,16 @@ const requireAuth = async (req, res, next) =>
         }
 
         const token = authHeader.split(" ")[1];
-        const payload = jwt.verify(token, process.env.JWT_SECRET);
+        const payload = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
+
+        if (typeof payload.userId !== 'string' || !payload.userId)
+        {
+            throw new Error('Invalid token subject');
+        }
+
         const user = await User.findOne({ userId: payload.userId });
 
-        if (!user)
+        if (!user || (payload.authVersion || 0) !== (user.authVersion || 0))
         {
             return res.status(401).json({ status: "error", message: "Invalid token user" });
         }

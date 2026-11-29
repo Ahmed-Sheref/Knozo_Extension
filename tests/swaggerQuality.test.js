@@ -50,6 +50,8 @@ from '../swagger/UI/swagger-ui.js';
 test('Mounted router methods match documented API operations', async () =>
 {
     const routers = {
+        'Routes/billingRoute.js': '/api/v1/billing',
+        'Routes/polarWebhookRoute.js': '/api/v1/webhooks',
         'Routes/contentRoute.js': '/api/v1/content',
         'Routes/googleAuthRoute.js': '/api/v1/auth/google',
         'Routes/ticktickRoute.js': '/api/v1/ticktick',
@@ -57,7 +59,6 @@ test('Mounted router methods match documented API operations', async () =>
         'Routes/notionLinkRoute.js': '/api/v1/integrations/notion',
         'Routes/notionContentRoute.js': '/api/v1/integrations/notion',
         'Routes/userRoute.js': '/api/v1/User',
-        'Routes/telegramRoute.js': '/api/v1/telegram'
     };
     const actual = new Set(['post /api/v1/content']);
     const index = await readFile(new URL('../index.js', import.meta.url), 'utf8');

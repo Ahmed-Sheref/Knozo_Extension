@@ -17,6 +17,8 @@ test("Mongo image association commits atomically and rejects cross-owner/repeate
     const Asset = connection.model("ImageAsset", ImageAsset.schema);
     const Quota = connection.model("ImageUploadQuota", ImageUploadQuota.schema);
     const ContentModel = connection.model("Content", Content.schema);
+    // Finish fresh collection/index creation before transactions and usage reads.
+    await Promise.all([Asset.init(), Quota.init(), ContentModel.init()]);
     const userId = `image-test-${randomUUID()}`;
     const { objects, blobs } = imageFixture();
     const assets = createImageAssetService({ Asset, ContentModel, objects, Quota });

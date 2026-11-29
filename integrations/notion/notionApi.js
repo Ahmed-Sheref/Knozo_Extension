@@ -157,12 +157,6 @@ export const createNotionApiClient = (
                     throw notionFailure("NOTION_INVALID_RESPONSE", { ambiguous: mutating });
                 }
             }
-            if (response.status === 401)
-            {
-                await response.body?.cancel();
-
-                throw Object.assign(notionFailure("NOTION_RECONNECT_REQUIRED"), { unauthorized: true });
-            }
 
             const retryHeader = response.headers.get("retry-after");
             const retryAfter = /^\d{1,7}$/.test(retryHeader || "") ? Number(retryHeader) :
@@ -170,14 +164,33 @@ export const createNotionApiClient = (
             // A failed write may have committed. Retain only an explicitly
             // reported UUID, never the raw response or provider error message.
             let resourceId;
+            let rejection;
 
             try
             {
-                resourceId = notionId((await boundedJson(response)).additional_data?.committed_resource_id);
+                rejection = await boundedJson(response);
+                resourceId = notionId(rejection.additional_data?.committed_resource_id);
             }
             catch
             {
-                /* The HTTP status remains authoritative for rejected requests. */
+                /* A malformed rejection cannot prove that a write failed. */
+            }
+
+            const rejectionCodes = {
+                400: ["invalid_json", "invalid_request_url", "invalid_request", "validation_error", "missing_version", "invalid_beta"],
+                401: ["unauthorized"],
+                403: ["restricted_resource"],
+                404: ["object_not_found"],
+                409: ["conflict_error"],
+                429: ["rate_limited"],
+                529: ["service_overload"]
+            };
+            const definitive = rejection?.object === "error" &&
+                rejectionCodes[response.status]?.includes(rejection.code) && !resourceId;
+
+            if (response.status === 401 && (!mutating || definitive))
+            {
+                throw Object.assign(notionFailure("NOTION_RECONNECT_REQUIRED"), { unauthorized: true });
             }
 
             const code = response.status === 403 ? "NOTION_PERMISSION_DENIED" :
@@ -186,13 +199,7 @@ export const createNotionApiClient = (
                 response.status >= 500 ? "NOTION_PROVIDER_UNAVAILABLE" : "NOTION_INVALID_REQUEST";
 
             throw notionFailure(
-                code,
-                {
-                    retryAfter,
-                    resourceId,
-                    ambiguous: mutating && Boolean(resourceId || response.status >= 500 &&
-                        response.status !== 529 || response.status >= 300 && response.status < 400)
-                });
+                code, { retryAfter, resourceId, ambiguous: mutating && !definitive });
         };
 
         try

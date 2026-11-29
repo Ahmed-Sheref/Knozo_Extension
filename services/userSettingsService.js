@@ -19,22 +19,11 @@ export const createUserSettingsService = ({ UserModel = Settings } = {}) =>
                 setDefaultsOnInsert: true
             });
         },
-        updateQuizPreferences({ userId, receiveTelegramQuiz })
-        {
-            return UserModel.findOneAndUpdate({ userId }, { receiveTelegramQuiz }, { upsert: true, new: true, setDefaultsOnInsert: true });
-        },
         async getPreferences(userId)
         {
             const user = await UserModel.findOne({ userId }).lean();
 
-            return {
-                userId,
-                email: user?.email ?? '',
-                weeklyEmailEnabled: user?.weeklyEmailEnabled ?? false,
-                receiveTelegramQuiz: user?.receiveTelegramQuiz ?? true,
-                telegramConnected: user?.telegramConnected ?? false,
-                telegramChatId: user?.telegramChatId ?? null
-            };
+            return { userId, email: user?.email ?? '', weeklyEmailEnabled: user?.weeklyEmailEnabled ?? false, };
         }
     };
 };

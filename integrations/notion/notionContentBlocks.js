@@ -176,7 +176,7 @@ export const mapNotionContent = content =>
 
     if (summary && !alreadyMerged)
     {
-        blocks.push(heading("Summary"));
+        blocks.push(heading("AI Summary"));
         addParagraphs(summary);
     }
     if (blocks.length > 1000)

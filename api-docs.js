@@ -1,7 +1,7 @@
 // LEGACY REFERENCE ONLY — not mounted. Maintained public contract: swagger/UI/swagger-ui.js and /api-docs.json.
 /**
  * TickTick Extension API Documentation
- * 
+ *
  * This file contains comprehensive documentation for all API endpoints
  * including request/response schemas, validation rules, and usage examples.
  */
@@ -39,8 +39,8 @@ export const apiDocumentation = {
                 path: '/content',
                 summary: 'Create new content with AI enrichment',
                 description: `
-          Creates a new content item with optional AI-powered summarization, 
-          tagging, and quiz generation. The content is saved to the database 
+          Creates a new content item with optional AI-powered summarization,
+          tagging, and quiz generation. The content is saved to the database
           and optionally synced to TickTick as a task.
         `,
                 requestBody:
@@ -128,14 +128,6 @@ export const apiDocumentation = {
                             default: true,
                             description: 'Include in weekly email digest',
                             example: true
-                        },
-                        includeInTelegramQuiz:
-                        {
-                            type: 'boolean',
-                            required: false,
-                            default: true,
-                            description: 'Include in Telegram quiz pool',
-                            example: true
                         }
                     }
                 },
@@ -212,8 +204,7 @@ export const apiDocumentation = {
                                     useTagsAi: true,
                                     useQuiz: true,
                                     mergeSummaryWithContent: false,
-                                    includeInWeeklyEmail: true,
-                                    includeInTelegramQuiz: true
+                                    includeInWeeklyEmail: true
                                 },
                                 integrations: { tickTickId: 'task_1234567890' },
                                 createdAt: '2023-07-01T10:30:00.000Z',
@@ -245,7 +236,7 @@ export const apiDocumentation = {
                 path: '/content/user/{userId}',
                 summary: 'Get all content for a specific user',
                 description: `
-          Retrieves all content items created by a specific user, 
+          Retrieves all content items created by a specific user,
           sorted by creation date (newest first).
         `,
                 parameters:
@@ -297,8 +288,7 @@ export const apiDocumentation = {
                                 useTagsAi: true,
                                 useQuiz: false,
                                 mergeSummaryWithContent: false,
-                                includeInWeeklyEmail: true,
-                                includeInTelegramQuiz: true
+                                includeInWeeklyEmail: true
                             },
                             integrations: { tickTickId: 'task_1234567890' },
                             createdAt: '2023-07-01T10:30:00.000Z',
@@ -320,7 +310,7 @@ export const apiDocumentation = {
                 path: '/ticktick/auth',
                 summary: 'Initiate TickTick OAuth flow',
                 description: `
-          Starts the OAuth2 authentication flow with TickTick. 
+          Starts the OAuth2 authentication flow with TickTick.
           Redirects user to TickTick for authorization.
         `,
                 parameters:
@@ -464,40 +454,6 @@ export const apiDocumentation = {
                 }
             }
         },
-        // TELEGRAM ENDPOINTS
-        telegram:
-        {
-            tag: 'Telegram',
-            description: 'Telegram bot webhook for quiz and notifications',
-            webhook:
-            {
-                method: 'POST',
-                path: '/telegram/webhook',
-                summary: 'Telegram bot webhook endpoint',
-                description: `
-          Receives updates from Telegram bot API and processes them.
-          Handles user interactions, quiz responses, and notifications.
-        `,
-                requestBody:
-                {
-                    required: true,
-                    contentType: 'application/json',
-                    description: 'Telegram update object as documented in Telegram Bot API',
-                    schema:
-                    {
-                        update_id: { type: 'integer', description: 'Update identifier' },
-                        message: { type: 'object', description: 'Message object from Telegram' },
-                        callback_query: { type: 'object', description: 'Callback query from inline keyboards' }
-                    }
-                },
-                responses:
-                {
-                    '200': { description: 'Webhook processed successfully' },
-                    '500': { description: 'Webhook processing error' }
-                },
-                security: { telegramSecret: 'Telegram webhook secret token validation' }
-            }
-        }
     },
     // Error Handling
     errorHandling:
@@ -561,11 +517,11 @@ export const apiDocumentation = {
         // 1. Initiate OAuth flow
         const authUrl = 'http://localhost:3000/api/v1/ticktick/auth?' +
           'redirect_uri=' + encodeURIComponent(chrome.identity.getRedirectURL());
-        
+
         // 2. Handle callback and extract userId
         const url = new URL(callbackUrl);
         const userId = url.searchParams.get('userId');
-        
+
         // 3. Use userId for API calls
         fetch('http://localhost:3000/api/v1/content/user/' + userId);
       `,

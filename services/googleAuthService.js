@@ -1,6 +1,7 @@
 import { randomBytes, createHash } from "node:crypto";
 import User from "../Models/User.js";
 import AuthIdentity from "../Models/AuthIdentity.js";
+import { testerAllowed } from '../config/runtime.js';
 import GoogleOAuthState from "../Models/GoogleOAuthState.js";
 import OAuthExchange from "../Models/OAuthExchange.js";
 import { getGoogleAuthUrl, exchangeGoogleCode, verifyGoogleIdentity } from "../auth/googleOAuth.js";
@@ -235,7 +236,7 @@ export const createGoogleAuthService = (dependencies = {}) =>
 
             const identity = await verifyGoogleIdentityFn({ idToken, expectedNonce: savedState.googleNonce });
 
-            if (!identity?.providerSubject || typeof identity.providerSubject !== "string")
+            if (!identity?.providerSubject || typeof identity.providerSubject !== "string" || !testerAllowed(identity.email))
             {
                 return reply(401, { status: "error", message: "Invalid Google identity" });
             }

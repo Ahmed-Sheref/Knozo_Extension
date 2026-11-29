@@ -147,6 +147,8 @@ function invoke(router, { method = "GET", path = "/callback", query = {}, body =
             statusCode: 200,
             set(name, value) { headers[name] = value; return this; },
             status(value) { this.statusCode = value; return this; },
+            type(value) { headers["Content-Type"] = value; return this; },
+            send(body) { resolve({ statusCode: this.statusCode, body, headers }); return this; },
             json(data) { resolve({ statusCode: this.statusCode, data, headers }); return this; },
             redirect(url) { resolve({ statusCode: 302, url, headers }); return this; }
         };
@@ -182,6 +184,19 @@ test("authenticated Google user links without creating User/JWT; tokens use exis
     assert.deepEqual(f.exchangeCode.mock.calls[0].arguments, ["authorization-code", callbackUri]);
     assert.ok(!JSON.stringify(result).includes(userId));
 });
+
+for (const workspaceName of [null, 'Welcome to Notion']) {
+    test(`a first Notion connection accepts ${workspaceName === null ? 'unnamed' : 'welcome'} workspace without a saved destination`, async t => {
+        const f=fixture(t);
+        f.setTokens(tokenResponse({workspace_name:workspaceName,workspace_icon:null}));
+        const result=await f.connect();
+        assert.equal(new URL(result.redirectUrl).searchParams.get('notion_link'),'connected');
+        assert.equal(f.account.connected,true);
+        assert.equal(f.account.metadata.workspaceName,workspaceName);
+        assert.equal(f.account.metadata.selectedDestinationId,undefined);
+        assert.equal((await f.service.getStatus({userId})).connected,true);
+    });
+}
 
 test("link/status require existing JWT, use req.user.userId and ignore client ownership claims", async t =>
 {
@@ -277,7 +292,7 @@ test("expired, malformed, missing, replayed and concurrently consumed states nev
     await assert.rejects(f.service.completeLink({ state, code: "code" }), { code: "INVALID_LINK_STATE" });
 });
 
-test("cancelled and malformed callbacks consume state, sanitize provider details, never redirect", async t =>
+test("cancelled and malformed callbacks consume state and return a safe validated failure redirect", async t =>
 {
     const f = fixture(t);
     const router = createNotionLinkRouter({ service: f.service });
@@ -285,8 +300,11 @@ test("cancelled and malformed callbacks consume state, sanitize provider details
     {
         const state = await f.start();
         const response = await invoke(router, { query: { state, ...query } });
-        assert.equal(response.statusCode, 400);
-        assert.equal(response.url, undefined);
+        assert.equal(response.statusCode, 302);
+        const callback = new URL(response.url);
+        assert.equal(callback.origin + callback.pathname, redirectUri);
+        assert.equal(callback.searchParams.get("notion_link"), "error");
+        assert.equal(callback.searchParams.get("client_nonce"), nonce);
         assert.ok(!JSON.stringify(response).includes("private-notion"));
         await assert.rejects(f.service.completeLink({ state, code: "code" }), { code: "INVALID_LINK_STATE" });
     }
@@ -384,7 +402,8 @@ test("callback and authenticated status return only safe information and securit
     }
     const failing = createNotionLinkRouter({ service: { completeLink: async () => { throw new Error("private-secret"); } } });
     const error = await invoke(failing);
-    assert.equal(error.statusCode, 500);
+    assert.equal(error.statusCode, 400);
+    assert.match(error.body, /Close this window/);
     assert.ok(!JSON.stringify(error).includes("private-secret"));
 });
 

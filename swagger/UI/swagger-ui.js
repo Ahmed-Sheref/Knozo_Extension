@@ -5,6 +5,7 @@ import
 }
 from 'url';
 import express from 'express';
+import { billingDocs } from './billing.docs.js';
 import swaggerUi from 'swagger-ui-express';
 
 import
@@ -27,11 +28,7 @@ import
     ticktickDocs
 }
 from './ticktick.docs.js';
-import
-{
-    telegramDocs
-}
-from './telegram.docs.js';
+
 import
 {
     notionContentDocs
@@ -55,7 +52,7 @@ Google application login establishes the Knowvia identity and application Bearer
 
 POST /api/v1/content always stores the original in MongoDB first. HTTP 201 confirms primary persistence, not completion of external exports. Explicitly selected providers dispatch independently after commit. Omitted destinations mean Knowvia only. Read the owner-scoped sync-status endpoint for confirmed outcomes; it never writes provider content. Dispatch is in-process and not durable.
 
-Delivery APIs remain supported even while Email and Telegram controls are absent from the extension. Existing scheduled preferences may remain active.
+Email delivery remains supported. Telegram delivery has been retired.
     `.trim(),
         contact:
         {
@@ -90,10 +87,7 @@ Delivery APIs remain supported even while Email and Telegram controls are absent
         name: 'Notion Integration',
         description: 'Optional authenticated workspace linking'
     },
-    {
-        name: 'Telegram / Delivery',
-        description: 'Existing backend delivery infrastructure'
-    },
+
     {
         name: 'Notion',
         description: 'Authenticated destination selection and saved-content synchronization'
@@ -120,12 +114,7 @@ Delivery APIs remain supported even while Email and Telegram controls are absent
         schemas,
         securitySchemes:
         {
-            telegramWebhook:
-            {
-                type: 'apiKey',
-                in: 'header',
-                name: 'X-Telegram-Bot-Api-Secret-Token'
-            },
+
             bearerAuth:
             {
                 type: 'http',
@@ -143,10 +132,10 @@ Delivery APIs remain supported even while Email and Telegram controls are absent
 
     paths:
     {
+        ...billingDocs,
         ...contentDocs,
         ...userDocs,
         ...ticktickDocs,
-        ...telegramDocs,
         ...notionContentDocs,
     },
 };

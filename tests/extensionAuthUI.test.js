@@ -5,9 +5,10 @@ import { runInNewContext } from "node:vm";
 import { webcrypto } from "node:crypto";
 
 const source = await readFile(new URL("../extension/background.js", import.meta.url), "utf8");
+const apiConfigSource = await readFile(new URL("../extension/api-config.js", import.meta.url), "utf8");
 
 function fixture({ cancel = false, width = 420, height = 550, stored = {}, transformRedirect,
-    status = 200, linkProvider = "ticktick", authorizationUrl = linkProvider === "notion"
+    status = 200, flowError, linkProvider = "ticktick", authorizationUrl = linkProvider === "notion"
         ? "https://api.notion.com/v1/oauth/authorize?state=example"
         : "https://ticktick.com/oauth/authorize?state=example" } = {})
 {
@@ -21,8 +22,10 @@ function fixture({ cancel = false, width = 420, height = 550, stored = {}, trans
     const updates = [];
     const exchanges = [];
     const launches = [];
+    const captures = [];
     const chrome = {
         runtime: {
+            getURL: path => `chrome-extension://test/${path}`,
             onMessage: { addListener: fn => { messageListener = fn; } },
             onInstalled: { addListener() {} }
         },
@@ -31,6 +34,9 @@ function fixture({ cancel = false, width = 420, height = 550, stored = {}, trans
             update: async () => {}
         },
         windows: {
+            getAll: async () => [],
+            getLastFocused: async () => ({ width, height, tabs: [{ id: 7, active: true }] }),
+            create: async data => { captures.push(data); return { id: 50 }; },
             get: async () => ({ left: 100, top: 50, width, height }),
             update: async (id, update) => { updates.push({ id, ...update }); },
             onCreated: {
@@ -44,6 +50,7 @@ function fixture({ cancel = false, width = 420, height = 550, stored = {}, trans
                 launches.push(url);
                 windowListener({ id: 8, type: "popup" });
                 await gate;
+                if (flowError) throw new Error(flowError);
                 if (cancel) throw new Error("The user cancelled sign-in");
                 const auth = new URL(url);
                 const linking = ["https://ticktick.com", "https://api.notion.com"].includes(auth.origin);
@@ -56,16 +63,21 @@ function fixture({ cancel = false, width = 420, height = 550, stored = {}, trans
         },
         storage: { local: {
             get: async keys => Object.fromEntries(keys.map(key => [key, values[key]])),
-            set: async update => { Object.assign(values, update); }
+            set: async update => {
+                Object.assign(values, update);
+                if (update.sk_auth_ui?.status === "success" || update.sk_auth_ui?.status === "error") {
+                    finish();
+                }
+            }
         } },
-        action: {
-            openPopup: async () => { finish(); },
-            setBadgeText: async () => {},
-            setBadgeBackgroundColor: async () => {}
-        },
+
+action: {
+    setBadgeText: async () => {},
+    setBadgeBackgroundColor: async () => {}
+},
         contextMenus: { onClicked: { addListener() {} } }
     };
-    runInNewContext(source, {
+    const context = {
         chrome, crypto: webcrypto, TextEncoder, URL,
         console: { log() {}, warn() {}, error() {} },
         fetch: async (url, options) => {
@@ -73,9 +85,22 @@ function fixture({ cancel = false, width = 420, height = 550, stored = {}, trans
             return { ok: status === 200, status, json: async () => ({ data: url.endsWith(`/integrations/${linkProvider}/link`)
                 ? { authorizationUrl } : { userId: "example-user", token: "example-token" } }) };
         }
-    });
+    };
+
+    // Chrome extension service workers provide importScripts(); Node's VM does not.
+    // Load the actual api-config.js file into the same VM context when background.js imports it.
+    context.importScripts = (...scripts) => {
+        for (const script of scripts) {
+            if (script !== "api-config.js") {
+                throw new Error(`Unexpected worker script import: ${script}`);
+            }
+            runInNewContext(apiConfigSource, context);
+        }
+    };
+
+    runInNewContext(source, context);
     return {
-        values, updates, exchanges, launches, done, releaseFlow,
+        values, updates, exchanges, launches, captures, done, releaseFlow,
         send: action => new Promise(resolve => messageListener({ action }, {}, resolve)),
         get listenerRemoved() { return windowListener === null; }
     };
@@ -100,6 +125,8 @@ for (const provider of ["Google", "TickTick"]) {
         assert.equal(popup.left, 116);
         assert.equal(popup.top, 74);
         assert.equal(ui.listenerRemoved, true);
+        assert.equal(ui.captures.length, 1);
+        assert.equal(ui.captures[0].type, "popup");
         assert.equal(ui.exchanges.length, 1);
         if (provider === "Google")
         {
@@ -111,7 +138,7 @@ for (const provider of ["Google", "TickTick"]) {
         else
         {
             assert.equal(ui.values.ticktick_connected, true);
-            assert.equal(ui.exchanges[0].url, "http://localhost:3000/api/v1/integrations/ticktick/link");
+            assert.equal(ui.exchanges[0].url, "https://knozo.tech/api/v1/integrations/ticktick/link");
             assert.equal(ui.exchanges[0].method, "POST");
             assert.equal(ui.exchanges[0].headers.Authorization, "Bearer google-jwt");
             assert.equal(ui.exchanges[0].redirect, "error");
@@ -137,6 +164,7 @@ test("cancelled connection reports a retryable error and reopens the popup", asy
     assert.match(ui.values.sk_auth_ui.message, /Try again/);
     assert.equal(ui.exchanges.length, 0);
     assert.equal(ui.listenerRemoved, true);
+    assert.equal(ui.captures.length, 1);
     assert.equal((await ui.send("getConnectionState")).pending, false);
 });
 
@@ -203,6 +231,7 @@ for (const [name, transformRedirect] of [
         ui.releaseFlow();
         await ui.done;
         assert.equal(ui.values.sk_auth_ui.status, "error");
+        assert.match(ui.values.sk_auth_ui.code,/^OAUTH_[A-Z_]+$/);
         assert.equal(ui.values.sk_userId, "google-user");
         assert.equal(ui.values.sk_token, "google-jwt");
         assert.equal(ui.values.ticktick_connected, true);
@@ -326,7 +355,7 @@ test("Notion links the current Google account without changing its session or Ti
     assert.equal(ui.values.sk_auth_ui.status, "success");
     assert.equal(ui.values.sk_auth_ui.provider, "Notion");
     assert.equal(ui.exchanges.length, 1);
-    assert.equal(ui.exchanges[0].url, "http://localhost:3000/api/v1/integrations/notion/link");
+    assert.equal(ui.exchanges[0].url, "https://knozo.tech/api/v1/integrations/notion/link");
     assert.equal(ui.exchanges[0].headers.Authorization, "Bearer google-jwt");
     assert.equal(ui.exchanges[0].redirect, "error");
     assert.equal(ui.exchanges[0].body.redirect_uri, "https://test.chromiumapp.org/notion");
@@ -407,5 +436,14 @@ test("Notion cannot attach a completed authorization to a changed application se
     ui.releaseFlow();
     await ui.done;
     assert.equal(ui.values.sk_auth_ui.status, "error");
+    assert.equal(ui.values.sk_auth_ui.code,'OAUTH_SESSION_CHANGED');
     assert.equal(ui.values.sk_token, "another-session");
+});
+
+test('Notion reports a page-load failure without storing the provider error URL', async () => {
+    const ui=fixture({linkProvider:'notion',flowError:'Authorization page could not be loaded. https://provider.example/?code=secret'});
+    await ui.send('startNotionAuth');ui.releaseFlow();await ui.done;
+    assert.equal(ui.values.sk_auth_ui.code,'OAUTH_PAGE_LOAD_FAILED');
+    assert.doesNotMatch(JSON.stringify(ui.values.sk_auth_ui),/provider\.example|code=secret/);
+    assert.equal(ui.values.sk_token,'google-jwt');
 });

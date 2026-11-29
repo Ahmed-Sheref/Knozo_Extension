@@ -8,6 +8,15 @@ import
 }
 from './auth.docs.js';
 export const userDocs = {
+    '/api/v1/User/reading-preferences': {
+        get: { tags: ['User Preferences'], security: jwt, summary: 'Read language and timezone for reading and email', responses: { ...errors, 200: success('Reading preferences') } },
+        post: { tags: ['User Preferences'], security: jwt, summary: 'Update reading language and timezone without changing email opt-in', requestBody: body({ language: { type:'string',enum:['en','ar'] }, timezone:{type:'string'} }, []), responses: { ...errors, 200: success('Reading preferences saved') } }
+    },
+    '/api/v1/User/logout': { post: { tags: ['User Preferences'], security: jwt, summary: 'Revoke all extension bearer sessions for this account', responses: { ...errors, 200: success('Extension sessions revoked') } } },
+    '/api/v1/User/ai-preferences': {
+        get: { tags: ['User Preferences'], security: jwt, summary: 'Read the authenticated user AI output language', responses: { ...errors, 200: success('AI output language') } },
+        post: { tags: ['User Preferences'], security: jwt, summary: 'Set AI output language', requestBody: body({ aiOutputLanguage: { type: 'string', enum: ['auto', 'en', 'ar'] } }, ['aiOutputLanguage']), responses: { ...errors, 200: success('AI language saved') } }
+    },
     '/api/v1/User/email':
     {
         post:
@@ -38,34 +47,7 @@ export const userDocs = {
             }
         }
     },
-    '/api/v1/User/quiz-preferences':
-    {
-        post:
-        {
-            tags: ['User Preferences'],
-            security: jwt,
-            summary: 'Update authenticated Telegram quiz preference',
-            requestBody: body(
-            {
-                receiveTelegramQuiz:
-                {
-                    type: 'boolean'
-                }
-            }),
-            responses:
-            {
-                ...errors,
-                200: success('Preference updated',
-                {
-                    userId: string,
-                    receiveTelegramQuiz:
-                    {
-                        type: 'boolean'
-                    }
-                })
-            }
-        }
-    },
+
     '/api/v1/User/preferences/me':
     {
         get:
@@ -85,21 +67,8 @@ export const userDocs = {
                         type: 'boolean',
                         default: false
                     },
-                    receiveTelegramQuiz:
-                    {
-                        type: 'boolean',
-                        default: true
-                    },
-                    telegramConnected:
-                    {
-                        type: 'boolean',
-                        default: false
-                    },
-                    telegramChatId:
-                    {
-                        type: 'string',
-                        nullable: true
-                    }
+
+
                 })
             }
         }

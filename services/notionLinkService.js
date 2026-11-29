@@ -37,6 +37,41 @@ export const validateExtensionRedirect = (redirectUri, allowlist) =>
     }
 };
 
+// Failure codes that may be reflected to the extension callback. Anything
+// else becomes a generic reason; details stay in the server log.
+const LINK_FAILURE_CODES = new Set([
+    "NOTION_LINK_CANCELLED",
+    "INVALID_LINK_PARAMETERS",
+    "GOOGLE_IDENTITY_REQUIRED",
+    "LINK_USER_NOT_FOUND",
+    "NOTION_ACCOUNT_CONFLICT",
+    "NOTION_OAUTH_FAILED",
+    "NOTION_LINK_UNAVAILABLE",
+    "TOKEN_ENCRYPTION_UNAVAILABLE"
+]);
+
+// A failed attempt still redirects back to the extension with a safe reason
+// code, so the user gets a readable message instead of a raw JSON error page.
+const withFailureRedirect = (error, attempt, allowlist) =>
+{
+    const code = typeof error?.code === "string" && LINK_FAILURE_CODES.has(error.code) ? error.code : "NOTION_LINK_FAILED";
+
+    try
+    {
+        validateExtensionRedirect(attempt.extensionRedirectUri, allowlist);
+
+        const redirect = new URL(attempt.extensionRedirectUri);
+
+        redirect.search = new URLSearchParams({ notion_link: "error", client_nonce: attempt.clientNonce, reason: code }).toString();
+
+        return Object.assign(error, { redirectUrl: redirect.toString() });
+    }
+    catch
+    {
+        return error;
+    }
+};
+
 export const notionIdentity = tokens =>
 {
     validateNotionTokens(tokens);
@@ -122,84 +157,92 @@ export const createNotionLinkService = (dependencies = {}) =>
         {
             throw failure("INVALID_LINK_STATE");
         }
-        if (providerError !== undefined || typeof code !== "string" || !code.trim() || code.length > 4096)
-        {
-            throw failure("NOTION_LINK_CANCELLED");
-        }
-
-        validateExtensionRedirect(attempt.extensionRedirectUri, getAllowedRedirects());
-
-        if (!await UserModel.exists({ userId: attempt.userId }))
-        {
-            throw failure("LINK_USER_NOT_FOUND");
-        }
-
-        await requireGoogleIdentity(attempt.userId);
-        assertTokenEncryptionConfigured();
-
-        const tokens = await exchangeCode(code, attempt.providerRedirectUri);
-        const providerAccountId = notionIdentity(tokens);
-        const owner = await ConnectedAccountModel.findOne({ provider: "notion", providerAccountId });
-
-        if (owner && owner.userId !== attempt.userId)
-        {
-            throw failure("NOTION_ACCOUNT_CONFLICT");
-        }
-
-        const values = {
-            ...encryptNotionPair(tokens, attempt.userId),
-            providerAccountId,
-            connected: true,
-            notionRefreshLock: null,
-            // Replace destination metadata together: never retain a prior workspace's selections.
-            metadata:
-            {
-                workspaceId: tokens.workspace_id.toLowerCase(),
-                workspaceName: tokens.workspace_name ?? null,
-                workspaceIcon: tokens.workspace_icon ?? null,
-                authorizingUserId: tokens.owner.user.id.toLowerCase(),
-                botId: tokens.bot_id.toLowerCase(),
-                reconnectRequired: false
-            }
-        };
 
         try
         {
-            const updated = await ConnectedAccountModel.findOneAndUpdate(
+            if (providerError !== undefined || typeof code !== "string" || !code.trim() || code.length > 4096)
             {
-                userId: attempt.userId,
-                provider: "notion"
-            },
-            {
-                $set: values,
-                $setOnInsert: { userId: attempt.userId, provider: "notion" }
-            },
-            {
-                upsert: true,
-                new: true,
-                runValidators: true
-            });
+                throw failure("NOTION_LINK_CANCELLED");
+            }
 
-            if (!updated)
+            validateExtensionRedirect(attempt.extensionRedirectUri, getAllowedRedirects());
+
+            if (!await UserModel.exists({ userId: attempt.userId }))
+            {
+                throw failure("LINK_USER_NOT_FOUND");
+            }
+
+            await requireGoogleIdentity(attempt.userId);
+            assertTokenEncryptionConfigured();
+
+            const tokens = await exchangeCode(code, attempt.providerRedirectUri);
+            const providerAccountId = notionIdentity(tokens);
+            const owner = await ConnectedAccountModel.findOne({ provider: "notion", providerAccountId });
+
+            if (owner && owner.userId !== attempt.userId)
             {
                 throw failure("NOTION_ACCOUNT_CONFLICT");
             }
+
+            const values = {
+                ...encryptNotionPair(tokens, attempt.userId),
+                providerAccountId,
+                connected: true,
+                notionRefreshLock: null,
+                // Replace destination metadata together: never retain a prior workspace's selections.
+                metadata:
+                {
+                    workspaceId: tokens.workspace_id.toLowerCase(),
+                    workspaceName: tokens.workspace_name ?? null,
+                    workspaceIcon: tokens.workspace_icon ?? null,
+                    authorizingUserId: tokens.owner.user.id.toLowerCase(),
+                    botId: tokens.bot_id.toLowerCase(),
+                    reconnectRequired: false
+                }
+            };
+
+            try
+            {
+                const updated = await ConnectedAccountModel.findOneAndUpdate(
+                {
+                    userId: attempt.userId,
+                    provider: "notion"
+                },
+                {
+                    $set: values,
+                    $setOnInsert: { userId: attempt.userId, provider: "notion" }
+                },
+                {
+                    upsert: true,
+                    new: true,
+                    runValidators: true
+                });
+
+                if (!updated)
+                {
+                    throw failure("NOTION_ACCOUNT_CONFLICT");
+                }
+            }
+            catch (error)
+            {
+                if (error?.code === 11000)
+                {
+                    throw failure("NOTION_ACCOUNT_CONFLICT");
+                }
+
+                throw error;
+            }
+
+            const redirect = new URL(attempt.extensionRedirectUri);
+
+            redirect.search = new URLSearchParams({ notion_link: "connected", client_nonce: attempt.clientNonce }).toString();
+
+            return { redirectUrl: redirect.toString() };
         }
         catch (error)
         {
-            if (error?.code === 11000)
-            {
-                throw failure("NOTION_ACCOUNT_CONFLICT");
-            }
-
-            throw error;
+            throw withFailureRedirect(error, attempt, getAllowedRedirects());
         }
-
-        const redirect = new URL(attempt.extensionRedirectUri);
-
-        redirect.search = new URLSearchParams({ notion_link: "connected", client_nonce: attempt.clientNonce }).toString();
-
-        return { redirectUrl: redirect.toString() };
     };
 
     const getStatus = async ({ userId }) =>

@@ -4,16 +4,6 @@ const createAppToken = (user) =>
 {
     const secret = process.env.JWT_SECRET;
 
-    console.log(
-        "[JWT DIRECT CHECK]",
-        {
-            secretExists: Boolean(secret),
-            secretType: typeof secret,
-            secretLength: typeof secret === "string" ?
-                secret.length : 0
-        }
-    );
-
     if (!secret)
     {
         throw new Error(
@@ -24,6 +14,7 @@ const createAppToken = (user) =>
     return jwt.sign(
         {
             userId: user.userId,
+            authVersion: user.authVersion || 0,
             mongoId: user._id.toString()
         },
         secret,

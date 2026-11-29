@@ -36,7 +36,7 @@ const handleMongooseError = (error) =>
             field
         };
     }
-    if (error.message.includes(MONGOOSE_ERRORS.OBJECT_ID))
+    if (error.message?.includes(MONGOOSE_ERRORS.OBJECT_ID))
     {
         return { status: 400, message: 'Invalid ID format', type: 'ObjectIdError' };
     }
@@ -60,7 +60,8 @@ const handleValidationError = (error) =>
 
 const createErrorResponse = (error, req) =>
 {
-    console.error(`[ERROR] ${req.method} ${req.path}:`, error);
+    // Errors from HTTP clients may embed credentials, request bodies and tokens.
+    console.error("[ERROR] Request failed", { method: req.method });
 
     const mongooseError = handleMongooseError(error);
 
@@ -123,12 +124,15 @@ const createErrorResponse = (error, req) =>
 export const errorHandler = (error, req, res, next) =>
 {
     const errorResponse = createErrorResponse(error, req);
-    const statusCode =
-        errorResponse.type === 'ValidationError' ? 400 :
-        errorResponse.type === 'DuplicateKeyError' ? 409 :
-        errorResponse.type === 'CastError' ? 400 :
-        errorResponse.type === 'ObjectIdError' ? 400 :
-        error.status || 500;
+    const mongooseError = handleMongooseError(error);
+    const declaredStatus = error.statusCode ?? error.status;
+    const statusCode = mongooseError?.status ??
+        (Number.isInteger(declaredStatus) && declaredStatus >= 400 && declaredStatus <= 599 ? declaredStatus : ['JsonWebTokenError', 'TokenExpiredError'].includes(error.name) ? 401 : 500);
+
+    if (!isDevelopment && statusCode >= 500)
+    {
+        errorResponse.message = 'Internal server error';
+    }
 
     res.status(statusCode).json(errorResponse);
 };

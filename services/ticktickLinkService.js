@@ -20,6 +20,47 @@ const hashState = state => createHash("sha256").update(state).digest("hex");
 
 const allowedRedirects = () => (process.env.ALLOWED_EXTENSION_REDIRECT_URIS || "").split(",").map(value => value.trim()).filter(Boolean);
 
+// Failure codes that may be reflected to the extension callback. Anything
+// else becomes a generic reason; details stay in the server log.
+const LINK_FAILURE_CODES = new Set([
+    "TICKTICK_LINK_CANCELLED",
+    "INVALID_LINK_PARAMETERS",
+    "GOOGLE_IDENTITY_REQUIRED",
+    "LINK_USER_NOT_FOUND",
+    "TICKTICK_ACCOUNT_CONFLICT",
+    "TICKTICK_OAUTH_FAILED",
+    "TICKTICK_LINK_UNAVAILABLE",
+    "TICKTICK_FINGERPRINT_UNAVAILABLE",
+    "TOKEN_ENCRYPTION_UNAVAILABLE"
+]);
+
+// A failed attempt still redirects back to the extension with a safe reason
+// code, so the user gets a readable message instead of a raw JSON error page.
+const withFailureRedirect = (error, attempt, allowlist) =>
+{
+    const code = typeof error?.code === "string" && LINK_FAILURE_CODES.has(error.code) ? error.code : "TICKTICK_LINK_FAILED";
+
+    if (!allowlist.includes(attempt.extensionRedirectUri))
+    {
+        return error;
+    }
+
+    try
+    {
+        const redirect = new URL(attempt.extensionRedirectUri);
+
+        redirect.searchParams.set("ticktick_link", "error");
+        redirect.searchParams.set("client_nonce", attempt.clientNonce);
+        redirect.searchParams.set("reason", code);
+
+        return Object.assign(error, { redirectUrl: redirect.toString() });
+    }
+    catch
+    {
+        return error;
+    }
+};
+
 export const createTickTickLinkService = (dependencies = {}) =>
 {
     const
@@ -107,87 +148,95 @@ export const createTickTickLinkService = (dependencies = {}) =>
         {
             throw failure("INVALID_LINK_STATE");
         }
-        if (providerError || typeof code !== "string" || !code.trim() || code.length > 4096)
-        {
-            throw failure("TICKTICK_LINK_CANCELLED");
-        }
-        if (!getAllowedRedirects().includes(attempt.extensionRedirectUri))
-        {
-            throw failure("INVALID_LINK_PARAMETERS");
-        }
-        if (!await UserModel.exists({ userId: attempt.userId }))
-        {
-            throw failure("LINK_USER_NOT_FOUND");
-        }
-
-        await requireGoogleIdentity(attempt.userId);
-        assertTokenEncryptionConfigured();
-        assertTickTickFingerprintConfigured();
-
-        const tokens = await exchangeCode(code, attempt.providerRedirectUri);
-        const credentialFingerprint = fingerprintTickTickCredential(tokens.access_token);
-        const owner = await ConnectedAccountModel.findOne({ provider: "ticktick", credentialFingerprint });
-
-        if (owner && owner.userId !== attempt.userId)
-        {
-            throw failure("TICKTICK_ACCOUNT_CONFLICT");
-        }
-
-        const access = encryptProviderToken(tokens.access_token, { userId: attempt.userId, provider: "ticktick", tokenType: "access" });
-        const refresh = tokens.refresh_token ? encryptProviderToken(tokens.refresh_token, { userId: attempt.userId, provider: "ticktick", tokenType: "refresh" }) : null;
-        const values = {
-            // Reauthorization can select a different destination. The old ID
-            // cannot verify that new account, so clear it in the same write.
-            providerAccountId: null,
-            credentialFingerprint,
-            connected: true,
-            encryptedAccessToken: access.encryptedToken,
-            encryptedRefreshToken: refresh?.encryptedToken ?? null,
-            tokenKeyId: access.keyId,
-            tokenEncryptedAt: new Date()
-        };
 
         try
         {
-            // A single owner-scoped upsert creates the first connection or
-            // atomically replaces all credentials on that user's existing row.
-            // Unique indexes, not the precheck, arbitrate concurrent claims.
-            const updated = await ConnectedAccountModel.findOneAndUpdate(
+            if (providerError || typeof code !== "string" || !code.trim() || code.length > 4096)
             {
-                userId: attempt.userId,
-                provider: "ticktick"
-            },
+                throw failure("TICKTICK_LINK_CANCELLED");
+            }
+            if (!getAllowedRedirects().includes(attempt.extensionRedirectUri))
             {
-                $set: values,
-                $setOnInsert: { userId: attempt.userId, provider: "ticktick" }
-            },
+                throw failure("INVALID_LINK_PARAMETERS");
+            }
+            if (!await UserModel.exists({ userId: attempt.userId }))
             {
-                upsert: true,
-                new: true,
-                runValidators: true
-            });
+                throw failure("LINK_USER_NOT_FOUND");
+            }
 
-            if (!updated)
+            await requireGoogleIdentity(attempt.userId);
+            assertTokenEncryptionConfigured();
+            assertTickTickFingerprintConfigured();
+
+            const tokens = await exchangeCode(code, attempt.providerRedirectUri);
+            const credentialFingerprint = fingerprintTickTickCredential(tokens.access_token);
+            const owner = await ConnectedAccountModel.findOne({ provider: "ticktick", credentialFingerprint });
+
+            if (owner && owner.userId !== attempt.userId)
             {
                 throw failure("TICKTICK_ACCOUNT_CONFLICT");
             }
+
+            const access = encryptProviderToken(tokens.access_token, { userId: attempt.userId, provider: "ticktick", tokenType: "access" });
+            const refresh = tokens.refresh_token ? encryptProviderToken(tokens.refresh_token, { userId: attempt.userId, provider: "ticktick", tokenType: "refresh" }) : null;
+            const values = {
+                // Reauthorization can select a different destination. The old ID
+                // cannot verify that new account, so clear it in the same write.
+                providerAccountId: null,
+                credentialFingerprint,
+                connected: true,
+                encryptedAccessToken: access.encryptedToken,
+                encryptedRefreshToken: refresh?.encryptedToken ?? null,
+                tokenKeyId: access.keyId,
+                tokenEncryptedAt: new Date()
+            };
+
+            try
+            {
+                // A single owner-scoped upsert creates the first connection or
+                // atomically replaces all credentials on that user's existing row.
+                // Unique indexes, not the precheck, arbitrate concurrent claims.
+                const updated = await ConnectedAccountModel.findOneAndUpdate(
+                {
+                    userId: attempt.userId,
+                    provider: "ticktick"
+                },
+                {
+                    $set: values,
+                    $setOnInsert: { userId: attempt.userId, provider: "ticktick" }
+                },
+                {
+                    upsert: true,
+                    new: true,
+                    runValidators: true
+                });
+
+                if (!updated)
+                {
+                    throw failure("TICKTICK_ACCOUNT_CONFLICT");
+                }
+            }
+            catch (error)
+            {
+                if (error?.code === 11000)
+                {
+                    throw failure("TICKTICK_ACCOUNT_CONFLICT");
+                }
+
+                throw error;
+            }
+
+            const redirect = new URL(attempt.extensionRedirectUri);
+
+            redirect.searchParams.set("ticktick_link", "connected");
+            redirect.searchParams.set("client_nonce", attempt.clientNonce);
+
+            return { redirectUrl: redirect.toString() };
         }
         catch (error)
         {
-            if (error?.code === 11000)
-            {
-                throw failure("TICKTICK_ACCOUNT_CONFLICT");
-            }
-
-            throw error;
+            throw withFailureRedirect(error, attempt, getAllowedRedirects());
         }
-
-        const redirect = new URL(attempt.extensionRedirectUri);
-
-        redirect.searchParams.set("ticktick_link", "connected");
-        redirect.searchParams.set("client_nonce", attempt.clientNonce);
-
-        return { redirectUrl: redirect.toString() };
     };
 
     return { startLink, completeLink };

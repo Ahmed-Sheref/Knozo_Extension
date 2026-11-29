@@ -8,12 +8,16 @@ import Content from "../Models/Content.js";
 import ConnectedAccount from "../Models/ConnectedAccount.js";
 import User from "../Models/User.js";
 import jwt from "jsonwebtoken";
+import { contentSyncStatus } from "../services/contentSyncStatusService.js";
 
 const search = f => f.destinations.discover({ userId: ids.owner });
 const select = (f, type = "page", id = ids.page) => f.destinations.select({ userId: ids.owner,
     body: { destinationId: id, destinationType: type } });
 const paragraphs = count => Array.from({ length: count }, (_, index) => `Paragraph ${index + 1}.`).join("\n\n");
-const reject = (status, body = {}) => Response.json({ object: "error", message: "private-access private-refresh private-client-secret", ...body }, { status });
+const reject = (status, body = {}) => Response.json({ object: "error", code: {
+    400: "validation_error", 401: "unauthorized", 403: "restricted_resource", 404: "object_not_found",
+    409: "conflict_error", 429: "rate_limited", 503: "service_unavailable", 529: "service_overload"
+}[status], message: "private-access private-refresh private-client-secret", ...body }, { status });
 
 test("browser-page source is plain metadata and cannot block readable text delivery", async t => {
     const f = fixture(t, { content: { url: "chrome://extensions/", rawText: "Readable copied note.", summary: null } });
@@ -481,6 +485,11 @@ test("partial retries reject changed content or destination rather than mixing p
     f.content.rawText += " changed";
     await assert.rejects(f.sync(), { code: "NOTION_SYNC_CONFLICT" });
     assert.equal(f.requests.length, before);
+    assert.equal(f.content.integrations.notion.errorCode, "NOTION_SYNC_CONFLICT");
+    assert.equal(contentSyncStatus(f.content).notion.retryable, false);
+    f.content.rawText = f.content.rawText.replace(/ changed$/, "");
+    await assert.rejects(f.sync(), { code: "NOTION_SYNC_CONFLICT" });
+    assert.equal(f.requests.length, before);
 });
 
 test("parallel TickTick metadata updates do not invalidate an otherwise available Notion claim", async t => {
@@ -537,7 +546,8 @@ test("new integration state is optional, claim is hidden, and existing indexes a
     await doc.validate();
     assert.equal(doc.integrations.notion, undefined);
     assert.equal(Content.schema.path("integrations.notion.claim").options.select, false);
-    assert.equal(Content.schema.indexes().length, 5);
+    assert.equal(Content.schema.indexes().length, 9);
+    for (const provider of ['notion', 'ticktick']) assert.ok(Content.schema.indexes().some(([fields]) => fields[`syncOutbox.${provider}.status`] === 1));
     assert.equal(ConnectedAccount.schema.indexes().length, 3);
 });
 
@@ -691,4 +701,16 @@ test(`data-source tag export keeps all tags visible with ${schema} schema`, asyn
     const create = f.requests.find(request => request.path === "/pages");
     assert.ok(JSON.stringify(create.body.children).includes("#focus"));
     assert.deepEqual(Object.keys(create.body.properties), ["title"]);
+});
+
+for (const status of [401, 403, 408, 429, 500, 502, 504, 529])
+test(`unrecognized Notion HTTP ${status} write result cannot be blindly retried`, async t => {
+    const f = fixture(t);
+    f.http = (request, fallback) => request.path === "/pages"
+        ? Response.json({ object: "error", message: "private-access" }, { status }) : fallback(request);
+    await assert.rejects(f.sync(), { code: "NOTION_SYNC_UNCERTAIN" });
+    assert.equal(f.content.integrations.notion.status, "uncertain");
+    assert.ok(f.content.integrations.notion.claim);
+    await assert.rejects(f.sync(), { code: "NOTION_SYNC_UNCERTAIN" });
+    assert.equal(f.writes().length, 1);
 });

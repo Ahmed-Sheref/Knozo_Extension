@@ -9,8 +9,8 @@ const safeId = value => typeof value === "string" && /^[a-zA-Z0-9_-]{1,100}$/.te
 // MongoDB rejects a parent and its child in the same inclusion projection.
 // Keep claim fields available for retry safety without selecting their parent.
 export const CONTENT_SYNC_STATUS_PROJECTION = "_id userId destinations images integrations.tickTickId " +
-    "integrations.ticktick.status integrations.ticktick.errorCode integrations.ticktick.taskId integrations.ticktick.aiStatus " +
-    "integrations.notion.status integrations.notion.errorCode integrations.notion.phase integrations.notion.pageId integrations.notion.pageUrl " +
+    "integrations.ticktick.status integrations.ticktick.errorCode integrations.ticktick.taskId integrations.ticktick.aiStatus integrations.ticktick.lastAttemptAt " +
+    "integrations.notion.status integrations.notion.errorCode integrations.notion.phase integrations.notion.pageId integrations.notion.pageUrl integrations.notion.lastAttemptAt " +
     "+integrations.ticktick.claim +integrations.notion.claim";
 
 export const contentSyncStatus = content =>
@@ -41,6 +41,15 @@ export const contentSyncStatus = content =>
         else if (legacyId)
         {
             status = "synced";
+        }
+
+        // This is a read-only uncertainty warning, never a lease expiry or a
+        // release of the durable claim. A late response can still acknowledge it.
+        const attemptedAt = state?.lastAttemptAt ? new Date(state.lastAttemptAt).getTime() : NaN;
+
+        if (status === "pending" && Number.isFinite(attemptedAt) && Date.now() - attemptedAt > 180000)
+        {
+            status = "uncertain";
         }
 
         return {

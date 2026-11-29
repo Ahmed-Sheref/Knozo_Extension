@@ -104,22 +104,9 @@ export const schemas = {
                 default: false,
                 description: 'User-level opt-in for weekly email digest.',
             },
-            telegramChatId:
-            {
-                type: 'string',
-                example: '123456789',
-                nullable: true,
-            },
-            telegramConnected:
-            {
-                type: 'boolean',
-                default: false,
-            },
-            receiveTelegramQuiz:
-            {
-                type: 'boolean',
-                default: true,
-            },
+
+
+
             useSummaryAi:
             {
                 type: 'boolean',
@@ -259,7 +246,7 @@ export const schemas = {
             {
                 type: 'boolean',
                 default: true,
-                description: 'Generate one quiz object for Telegram usage. When true, automatically sets includeInTelegramQuiz=true.',
+                description: 'Generate an optional local quiz object.',
             },
             includeInWeeklyEmail:
             {
@@ -267,12 +254,7 @@ export const schemas = {
                 default: true,
                 description: 'Backend-derived flag: true when use_summaryAi=true, indicating content is eligible for weekly email digest.',
             },
-            includeInTelegramQuiz:
-            {
-                type: 'boolean',
-                default: true,
-                description: 'Backend-derived flag: true when use_quiz=true, indicating content is eligible for Telegram quiz flow.',
-            },
+
             mergeSummaryWithContent:
             {
                 type: 'boolean',
@@ -524,7 +506,7 @@ export const schemas = {
             {
                 type: 'boolean',
                 default: false,
-                description: 'Generate quiz and automatically make content eligible for Telegram quiz flow.',
+                description: 'Generate an optional local quiz object.',
             },
             mergeSummaryWithContent:
             {
@@ -611,88 +593,7 @@ export const schemas = {
         },
     },
 
-    TelegramWebhookRequest:
-    {
-        type: 'object',
-        description: 'Telegram Update object sent by Telegram servers.',
-        properties:
-        {
-            update_id:
-            {
-                type: 'integer',
-                example: 123456789
-            },
-            message:
-            {
-                type: 'object',
-                nullable: true,
-                properties:
-                {
-                    message_id:
-                    {
-                        type: 'integer'
-                    },
-                    text:
-                    {
-                        type: 'string',
-                        example: '/start USER_4a9f2c1b3e7d8a0f'
-                    },
-                },
-            },
-            callback_query:
-            {
-                type: 'object',
-                nullable: true,
-                properties:
-                {
-                    id:
-                    {
-                        type: 'string',
-                        example: '4382bfdwdsb323b2d9'
-                    },
-                    data:
-                    {
-                        type: 'string',
-                        example: 'quiz_answer_A'
-                    },
-                },
-            },
-            poll_answer:
-            {
-                type: 'object',
-                nullable: true,
-                properties:
-                {
-                    poll_id:
-                    {
-                        type: 'string',
-                        example: '547398247239847'
-                    },
-                    user:
-                    {
-                        type: 'object',
-                        properties:
-                        {
-                            id:
-                            {
-                                type: 'integer',
-                                example: 123456789
-                            },
-                        },
-                    },
-                    option_ids:
-                    {
-                        type: 'array',
-                        items:
-                        {
-                            type: 'integer'
-                        },
-                        example: [1],
-                    },
-                },
-            },
-        },
-    },
+
 };
 // Public status projection is distinct from persisted destination snapshots.
 const providerStatus = statuses => (

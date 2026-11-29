@@ -95,7 +95,7 @@ export const createTickTickAuthService = (
             return redirect(authUrl);
         }).catch((error) =>
         {
-            console.error('OAuth initialization failed:', error.message);
+            console.error('OAuth initialization failed');
 
             return reply(500, { status: 'error', message: 'Failed to initialize OAuth' });
         });
@@ -136,7 +136,7 @@ export const createTickTickAuthService = (
         }
         catch (error)
         {
-            console.error('OAuth exchange failed:', error.message);
+            console.error('OAuth exchange failed');
 
             return reply(500, { status: 'error', message: 'Failed to exchange OAuth code' });
         }

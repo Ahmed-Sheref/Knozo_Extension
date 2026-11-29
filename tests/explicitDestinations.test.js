@@ -10,10 +10,10 @@ const contentId = "a".repeat(24);
 const get = (doc, path) => path.split(".").reduce((value, key) => value?.[key], doc);
 function worker({ failure, aiFailure = false, summary = "Provider recap" } = {})
 {
-    const doc = { _id: contentId, userId: "owner", title: "Original article", rawText: "Original text", tags: ["original"],
+    const doc = { _id: contentId, userId: "owner", title: "Original article", rawText: "Original text", tags: ["original"], summary: aiFailure ? null : summary, aiStatus: aiFailure || typeof summary !== "string" || !summary.trim() ? "failed" : "generated",
         destinations: { ticktick: { enabled: true, projectId: "reading", options: { useAiSummary: true, useAiTags: true, mergeSummaryWithContent: true, tags: ["manual"] } } },
         integrations: { ticktick: { status: "queued" }, notion: { status: "synced", pageId: "old-notion-page" } } };
-    const writes = [], requests = [];
+    const writes = [], requests = [], projectRequests = [];
     let gate, release;
     const model = {
         findOne: filter => ({ select: async () => filter.userId === doc.userId && filter._id === doc._id ? structuredClone(doc) : null }),
@@ -28,17 +28,18 @@ function worker({ failure, aiFailure = false, summary = "Provider recap" } = {})
             writes.push(update); return structuredClone(doc);
         } })
     };
-    const service = createTickTickContentService({ ContentModel: model, getToken: async () => "server-only-token", getProjects: async () => [{ id: "reading" }],
+    const service = createTickTickContentService({ ContentModel: model, getToken: async () => "server-only-token", getProjects: async () => { projectRequests.push(true); return [{ id: "reading" }]; },
         analyze: async () => { if (aiFailure) throw new Error("AI unavailable"); return { summary, ai_tags: ["generated"] }; },
         createTask: async (token, payload) => {
             requests.push({ token, payload });
             if (gate) await gate;
             if (failure === "transport") throw new Error("No acknowledgement");
-            if (failure === "rejected") throw { response: { status: 403 } };
+            if (failure === "rejected") throw { response: { status: 403, data: { errorCode: "forbidden" } } };
+            if (typeof failure === "number") throw { response: { status: failure, data: { message: "private-content private-token" } } };
             if (failure === "5xx") throw { response: { status: 503 } };
             return failure === "malformed" ? {} : { id: "confirmed-task" };
         } });
-    return { doc, requests, writes, service, sync: () => service.syncContent({ userId: "owner", contentId }),
+    return { doc, requests, projectRequests, writes, service, sync: () => service.syncContent({ userId: "owner", contentId }),
         hold: () => { gate = new Promise(resolve => { release = resolve; }); }, release: () => release() };
 }
 
@@ -49,7 +50,7 @@ for (const payload of [{}, { projectId: "legacy-project" }, { destinations: {} }
     });
 
 for (const payload of [
-    { destinations: { ticktick: { enabled: true } } }, { destinations: null }, { destinations: [] }, { destinations: { unknown: {} } }, { destinations: { ticktick: null } },
+    { destinations: null }, { destinations: [] }, { destinations: { unknown: {} } }, { destinations: { ticktick: null } },
     { destinations: { notion: { enabled: "true" } } }, { destinations: { ticktick: { enabled: false, projectId: "x" } } },
     { destinations: { ticktick: { enabled: true, accessToken: "secret" } } }, { destinations: { ticktick: { enabled: true, projectId: {} } } },
     { ticktickOptions: { useAiTags: true } }, { destinations: { ticktick: { enabled: true, projectId: "reading" } }, ticktickOptions: { useAiTags: "true" } },
@@ -234,12 +235,12 @@ for (const merge of [undefined, false, true])
     });
 }
 
-test("AI Summary off exports the complete original even when AI Tags are enabled", async () =>
+test("legacy AI Summary off still exports the shared saved summary", async () =>
 {
     const f = worker();
     f.doc.destinations.ticktick.options.useAiSummary = false;
     await f.sync();
-    assert.equal(f.requests[0].payload.rawText, "Original text");
+    assert.equal(f.requests[0].payload.rawText, "Original text\n\nAI Summary\nProvider recap");
 });
 
 for (const tags of [["reference", "OAuth", "o-auth"], [], [null], [" "]])
@@ -265,3 +266,50 @@ for (const summary of ["", null, {}])
         assert.equal(f.doc.integrations.ticktick.aiStatus, "failed");
     });
 }
+
+for (const status of [408, 409, 425, 500, 502, 503, 504])
+test(`TickTick HTTP ${status} without confirmed rejection stays uncertain and redacts logs`, async t => {
+    const logs = [];
+    t.mock.method(console, "error", (...args) => logs.push(args));
+    const f = worker({ failure: status });
+    await assert.rejects(f.sync(), { code: "TICKTICK_SYNC_UNCERTAIN" });
+    assert.ok(f.doc.integrations.ticktick.claim);
+    f.doc.integrations.ticktick.lastAttemptAt = new Date(0);
+    await assert.rejects(f.sync(), { code: "TICKTICK_SYNC_UNCERTAIN" });
+    assert.equal(f.requests.length, 1);
+    assert.ok(!JSON.stringify(logs).includes("private-content"));
+    assert.ok(!JSON.stringify(logs).includes("private-token"));
+});
+
+for (const projectId of [undefined, null, ""])
+test(`explicit TickTick Inbox accepts ${String(projectId)} and never lists projects`, async () => {
+    const selection = contentDestinations({ destinations: { ticktick: { enabled: true, projectId } } });
+    assert.equal(selection.ticktick.projectId, null);
+    const f = worker();
+    f.doc.destinations.ticktick.projectId = selection.ticktick.projectId;
+    // The fixture only offers a named reading project. Inbox must bypass it.
+    await f.sync();
+    assert.equal(f.requests[0].payload.projectId, undefined);
+    assert.equal(f.requests.length, 1);
+    assert.equal(f.projectRequests.length, 0);
+});
+
+test("a malformed synced TickTick acknowledgement is quarantined", async () => {
+    const f = worker();
+    f.doc.integrations.ticktick = { status: "synced" };
+    await assert.rejects(f.sync(), { code: "TICKTICK_SYNC_UNCERTAIN" });
+    assert.equal(f.requests.length, 0);
+});
+
+test("stale pending status warns of uncertainty without releasing either durable claim", () => {
+    const doc = { _id: contentId, destinations: { ticktick: { enabled: true }, notion: { enabled: true } },
+        integrations: { ticktick: { status: "pending", claim: "tick-claim", lastAttemptAt: new Date(0) },
+            notion: { status: "pending", claim: "notion-claim", lastAttemptAt: new Date(0) } } };
+    const status = contentSyncStatus(doc);
+    for (const provider of ["ticktick", "notion"]) {
+        assert.equal(status[provider].status, "uncertain");
+        assert.equal(status[provider].retryable, false);
+        assert.equal(doc.integrations[provider].status, "pending");
+        assert.ok(doc.integrations[provider].claim);
+    }
+});

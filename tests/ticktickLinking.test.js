@@ -192,6 +192,8 @@ function invoke(router, { method = "GET", path = "/callback", query = {}, body =
             statusCode: 200,
             set(name, value) { headers[name] = value; return this; },
             status(value) { this.statusCode = value; return this; },
+            type(value) { headers["Content-Type"] = value; return this; },
+            send(body) { resolve({ statusCode: this.statusCode, body, headers }); return this; },
             json(data) { resolve({ statusCode: this.statusCode, data, headers }); return this; },
             redirect(url) { resolve({ statusCode: 302, url, headers }); return this; }
         };
@@ -495,8 +497,9 @@ test("callback errors expose no provider payloads, JWTs, tokens, or keys", async
     const log = t.mock.method(console, "error", () => {});
     const service = { completeLink: async () => { throw new Error(`${access} ${refresh} ${process.env.PROVIDER_TOKEN_KEYS}`); } };
     const result = await invoke(createTickTickLinkRouter({ service }), { query: { state: "s".repeat(43), code: "code" } });
-    assert.equal(result.statusCode, 500);
-    assert.equal(result.data.message, "TickTick linking failed");
+    assert.equal(result.statusCode, 400);
+    assert.match(result.body, /Close this window/);
+    for (const secret of [access, refresh, process.env.PROVIDER_TOKEN_KEYS]) assert.ok(!result.body.includes(secret));
     assert.equal(log.mock.callCount(), 0);
     assert.equal(f.writes.length, 0);
 });
@@ -624,7 +627,11 @@ test("fingerprint conflicts return a redacted 409 without exposing the credentia
     f.seedConnection();
     const state = await f.start();
     const response = await invoke(createTickTickLinkRouter({ service: f.service }), { query: { state, code: "code" } });
-    assert.equal(response.statusCode, 409);
+    assert.equal(response.statusCode, 302);
+    const callback = new URL(response.url);
+    assert.equal(callback.origin + callback.pathname, redirectUri);
+    assert.equal(callback.searchParams.get("ticktick_link"), "error");
+    assert.equal(callback.searchParams.get("reason"), "TICKTICK_ACCOUNT_CONFLICT");
     assert.ok(!JSON.stringify(response).includes(fingerprintTickTickCredential(access)));
     assert.ok(!JSON.stringify(response).includes(access));
 });

@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { embeddingText } from "../utils/embeddingText.js";
 
 const quizSchema = new mongoose.Schema(
 {
@@ -14,6 +15,7 @@ const articleOptionsSchema = new mongoose.Schema(
     useTagsAi: { type: Boolean, default: false },
     useQuiz: { type: Boolean, default: false },
     includeInWeeklyEmail: { type: Boolean, default: false },
+    // Legacy storage only; Telegram delivery has been removed.
     includeInTelegramQuiz: { type: Boolean, default: false },
     mergeSummaryWithContent: { type: Boolean, default: false }
 }, { _id: false });
@@ -87,6 +89,24 @@ const integrationSchema = new mongoose.Schema(
 
 const contentSchema = new mongoose.Schema(
 {
+    syncOutbox:
+    {
+        type: new mongoose.Schema(Object.fromEntries(['notion', 'ticktick'].map(provider => [provider,
+        {
+            type: new mongoose.Schema(
+            {
+                key: { type: String, required: true },
+                status: { type: String, enum: ['pending', 'processing', 'completed', 'dead'], default: 'pending' },
+                attempts: { type: Number, default: 0 },
+                nextAttemptAt: Date,
+                lease: String,
+                leaseUntil: Date,
+                errorCode: String
+            }, { _id: false }),
+            default: undefined
+        }])), { _id: false }),
+        default: undefined
+    },
     userId:
     {
         type: String,
@@ -96,6 +116,7 @@ const contentSchema = new mongoose.Schema(
     },
     title: { type: String, required: true, trim: true },
     url: { type: String, trim: true, default: null },
+    normalizedUrl: { type: String, default: null },
     rawText: { type: String, required: true, trim: true },
     listName:
     {
@@ -106,6 +127,19 @@ const contentSchema = new mongoose.Schema(
     },
     tags: [{ type: String, trim: true, lowercase: true }],
     summary: { type: String, default: null, trim: true },
+    semanticText: { type: String, select: false },
+    summaryCountedAt: { type: Date, default: null },
+    summaryEligibleAt: { type: Date, default: null },
+    aiStatus:
+    {
+        type: String,
+        enum: ["not_requested", "generated", "failed", "limited"],
+        default: "not_requested"
+    },
+    aiOutputLanguage: { type: String, enum: ['auto', 'en', 'ar'], default: undefined },
+    aiAttempts: { type: Number, default: 0 },
+    aiClaim: { type: String, default: null, select: false },
+    aiClaimExpiresAt: { type: Date, default: null, select: false },
     quiz: { type: quizSchema, default: null },
     options:
     {
@@ -161,16 +195,54 @@ const contentSchema = new mongoose.Schema(
     imageNotionIncluded: { type: Boolean, default: undefined },
     images: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: "ImageAsset" }], default: undefined },
     isRead: { type: Boolean, default: false },
+    finishedAt: { type: Date, default: null },
+    snoozedUntil: { type: Date, default: null },
+    lastDigestOpenedAt: { type: Date, default: null },
+    readingMinutes: { type: Number, min: 1, default: undefined },
+    openedAt: { type: Date, default: null },
+    lastPickedAt: { type: Date, default: null },
     lastEmailedAt: { type: Date, default: null }
-}, { timestamps: true });
+}, { timestamps: true, optimisticConcurrency: true });
+
+// Store the source atomically with edits. Atlas generates vectors asynchronously
+// after commit; saving never waits for an embedding provider or spends AI quota.
+contentSchema.pre("save", function()
+{
+    if (this.isNew || ["title", "summary", "tags", "rawText"].some(key => this.isModified(key)))
+    {
+        this.semanticText = embeddingText(this);
+    }
+});
+
+contentSchema.set(
+    "toJSON",
+    {
+        transform: (_document, value) =>
+        {
+            delete value.semanticText;
+            delete value.syncOutbox;
+
+            return value;
+        }
+    });
 
 contentSchema.index({ userId: 1, createdAt: -1 });
+
+for (const provider of ['notion', 'ticktick'])
+{
+    contentSchema.index({
+        [`syncOutbox.${provider}.status`]: 1, [`syncOutbox.${provider}.nextAttemptAt`]: 1 });
+}
 
 contentSchema.index({ userId: 1, listName: 1 });
 
 contentSchema.index({ userId: 1, tags: 1 });
 
 contentSchema.index({ userId: 1, title: "text", rawText: "text" });
+
+contentSchema.index({ userId: 1, url: 1, updatedAt: -1 });
+
+contentSchema.index({ userId: 1, normalizedUrl: 1, createdAt: -1 });
 
 const Content = mongoose.model("Content", contentSchema);
 

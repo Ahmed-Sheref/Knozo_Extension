@@ -3,6 +3,44 @@
  */
 
 export const contentDocs = {
+    '/api/v1/content/saved':
+    {
+        get:
+        {
+            tags: ['Content'],
+            summary: 'Find the authenticated user\'s most recent save by exact URL',
+            security: [{ bearerAuth: [] }],
+            parameters: [{ name: 'url', in: 'query', required: true, schema: { type: 'string', maxLength: 2048 } }],
+            responses:
+            {
+                200: { description: 'Saved ID and timestamps, or null; Cache-Control: no-store' },
+                400: { description: 'Invalid HTTP or HTTPS URL' },
+                401: { description: 'Authentication required' },
+                500: { description: 'Lookup unavailable' }
+            }
+        }
+    },
+    '/api/v1/content/suggestions':
+    {
+        post:
+        {
+            tags: ['Content'],
+            summary: 'Suggest tags without modifying the saved capture or selected tags',
+            security: [{ bearerAuth: [] }],
+            requestBody:
+            {
+                required: true,
+                content: { 'application/json': { schema: { type: 'object', required: ['rawText'], properties: { rawText: { type: 'string', maxLength: 100000 } } } } }
+            },
+            responses:
+            {
+                200: { description: 'Up to five suggested tags; Cache-Control: no-store' },
+                400: { description: 'Invalid article text' },
+                401: { description: 'Authentication required' },
+                503: { description: 'AI suggestions unavailable' }
+            }
+        }
+    },
     '/api/v1/content/{contentId}/sync-status':
     {
         get:
@@ -121,7 +159,7 @@ Commits the original capture to MongoDB. Only providers explicitly enabled in de
 - AI flags control content generation and backend behavior:
   - \`use_summaryAi\`: generates summary AND automatically makes content eligible for weekly email
   - \`use_tagsAi\`: generates AI tags in addition to parsed user tags
-  - \`use_quiz\`: generates quiz AND automatically makes content eligible for Telegram quiz flow
+  - \`use_quiz\`: generates an optional local quiz; no messaging delivery is scheduled
   - TickTick-only AI uses \`ticktickOptions\`; the original stored rawText stays intact.
 - Successful creation returns the saved content plus an \`ai\` object
 - Reading sync status never performs provider writes.
@@ -238,7 +276,7 @@ Commits the original capture to MongoDB. Only providers explicitly enabled in de
                                                     useTagsAi: true,
                                                     useQuiz: true,
                                                     includeInWeeklyEmail: true,
-                                                    includeInTelegramQuiz: true,
+                                                    includeInTelegramQuiz: false,
                                                     mergeSummaryWithContent: false,
                                                 },
                                                 integrations:

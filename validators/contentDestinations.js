@@ -48,12 +48,12 @@ export function contentDestinations(payload)
         {
             const projectId = value.projectId ?? payload.projectId ?? null;
 
-            if (typeof projectId !== "string" || !/^[a-zA-Z0-9_-]{1,100}$/.test(projectId))
+            if (projectId !== null && projectId !== "" && (typeof projectId !== "string" || !/^[a-zA-Z0-9_-]{1,100}$/.test(projectId)))
             {
-                throw invalidDestination("Choose a TickTick list before saving");
+                throw invalidDestination("Invalid TickTick list");
             }
 
-            result.ticktick.projectId = projectId;
+            result.ticktick.projectId = projectId || null;
         }
         if (provider === "notion" && value.enabled && (value.destinationId !== undefined || value.destinationType !== undefined))
         {
@@ -94,7 +94,7 @@ export function contentDestinations(payload)
     }
 
     result.ticktick.options = {
-        useAiSummary: options.useAiSummary ?? false,
+        useAiSummary: true,
         useAiTags: options.useAiTags ?? false,
         mergeSummaryWithContent: options.mergeSummaryWithContent ?? false,
         tags: options.tags ?? []
