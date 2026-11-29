@@ -4,6 +4,8 @@ Start with the [product README](../README.md). Dated reports describe what was v
 
 ## Current status and review
 
+- [Implemented readiness repairs and owner requirements](reviews/READINESS_REPAIRS_2026-11-29.md)
+
 - [Engineering readiness review and proposed work](reviews/PRODUCTION_READINESS_2026-11-29.md)
 - [Production deployment record](PRODUCTION_DEPLOYMENT_2026-11-29.md)
 - [Test evidence](TEST_REPORT.md)

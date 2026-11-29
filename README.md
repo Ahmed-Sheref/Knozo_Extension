@@ -70,7 +70,7 @@ Current code-defined limits, not a claim that paid subscriptions are available. 
 | Meaning search | 5 per week | 200 per day |
 | Automatic weekly email | Preview only | Requires eligible subscription, opt-in, and operational delivery |
 
-Configured prices are USD 4.99 monthly and USD 31.99 yearly. Real billing is deferred. The review records a current coupling between Ask AI retrieval and the meaning-search allowance; that behavior needs a product decision.
+Configured prices are USD 4.99 monthly and USD 31.99 yearly. Real billing is deferred. Ask AI retrieval uses the Ask allowance independently of the separate meaning-search allowance. [Readiness repairs and remaining owner setup](docs/reviews/READINESS_REPAIRS_2026-11-29.md).
 
 ## Run locally
 
