@@ -1,5 +1,11 @@
 # TickTick Extension 🚀
 
+> Current engineering status (2026-11-27): see [the engineering audit](docs/engineering-audit.md)
+> for verified fixes, tests, recovery archives and remaining deployment checks.
+> Telegram has been retired; older sections describing it are historical.
+> Polar Sandbox billing is documented in [polar-billing.md](docs/polar-billing.md).
+> The current Polar SDK requires Node.js 24 or later; CI now uses Node 24.
+
 <p align="center">
   <img src="./extension/assets/hero-banner.png" width="100%" alt="TickTick Extension Banner">
 </p>
