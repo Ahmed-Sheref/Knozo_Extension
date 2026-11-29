@@ -6,7 +6,7 @@ export const SEARCH_MAX_QUERY_LENGTH = 200;
 
 const invalidSearch = message => Object.assign(new Error(message), { statusCode: 400 });
 
-export function contentSearch(query = {})
+export function contentSearch(query = {}, { maxQueryLength = SEARCH_MAX_QUERY_LENGTH } = {})
 {
     if (!query ||
         typeof query !== "object" ||
@@ -22,9 +22,9 @@ export function contentSearch(query = {})
 
     const q = query.q.replace(/\s+/gu, " ").trim();
 
-    if (!q || Array.from(q).length > SEARCH_MAX_QUERY_LENGTH)
+    if (!q || Array.from(q).length > maxQueryLength)
     {
-        throw invalidSearch("Enter search words, up to 200 characters.");
+        throw invalidSearch(`Enter search words, up to ${maxQueryLength} characters.`);
     }
 
     // This UI offers keywords, not Mongo phrase/negation operators or query objects.

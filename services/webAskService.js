@@ -4,22 +4,7 @@ import webSearch from "./webSearchService.js";
 import { askQuestion } from "../validators/askQuestion.js";
 import planUsage from "./planUsageService.js";
 import aiPreferences from './aiPreferencesService.js';
-
-const truncateContextText = value =>
-{
-    const normalized = typeof value === "string" ? value.replace(/\s+/gu, " ").trim() : "";
-    const characters = Array.from(normalized);
-
-    if (characters.length <= 1200)
-    {
-        return normalized;
-    }
-
-    const clipped = characters.slice(0, 1200).join("");
-    const boundary = clipped.lastIndexOf(" ");
-
-    return (boundary > 0 ? clipped.slice(0, boundary) : clipped).trim();
-};
+import { selectAskContext } from '../utils/askContext.js';
 
 export function createWebAskService(
 {
@@ -92,17 +77,10 @@ export function createWebAskService(
                     return null;
                 }
 
-                const summary = typeof record.summary === "string" ?
-                    record.summary.trim() :
-                    "";
-                const rawText = typeof record.rawText === "string" ?
-                    record.rawText :
-                    "";
-
                 return {
                     title: typeof record.title === "string" && record.title.trim() ?
                         record.title : (typeof item.title === "string" ? item.title : "Saved article"),
-                    text: truncateContextText(summary || rawText)
+                    text: selectAskContext(record, question)
                 };
             }).filter(context => context && context.text.trim());
 
@@ -124,7 +102,12 @@ export function createWebAskService(
 
             return {
                 answer: text,
-                sources: items.filter(item => recordMap.has(String(item.id))).map(item =>
+                sources: items.filter(item =>
+                {
+                    const record = recordMap.get(String(item.id));
+
+                    return record && selectAskContext(record, question).trim();
+                }).map(item =>
                 {
                     return { id: item.id, title: item.title, url: item.url };
                 })

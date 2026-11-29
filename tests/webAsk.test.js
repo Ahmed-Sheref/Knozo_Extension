@@ -25,7 +25,7 @@ test("Ask uses only owner-scoped saved context without changing the original", a
     const f = fixture(); const before = structuredClone(f.record);
     const result = await f.service.ask("owner", { question: "What is React?" });
     assert.equal(result.answer, "A fixture answer");
-    assert.deepEqual(f.calls[0].contexts, [{ title: "React notes", text: "A saved summary" }]);
+    assert.deepEqual(f.calls[0].contexts, [{ title: "React notes", text: "A saved summary\n\nOriginal captured text" }]);
     assert.deepEqual(f.record, before);
 });
 test("Ask does not generate an answer from search records removed before retrieval", async () => {

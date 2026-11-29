@@ -93,9 +93,9 @@ test("exhausted Free and Pro quotas keep word search with appropriate reset copy
     }
 });
 
-test("Ask retrieval uses meaning without consuming semantic allowance; exhausted falls back", async () => {
+test("Ask retrieval uses meaning independently of the separate semantic allowance", async () => {
     for (const used of [0, 5]) {
         const f = fixture({ used }); const result = await f.service.search("owner", { q: "reading", limit: "6" }, { semanticQuota: false });
-        assert.equal(result.searchMode, used ? "word" : "hybrid"); assert.equal(f.calls.reserves, 0); assert.equal(f.calls.complete, 0);
+        assert.equal(result.searchMode, "hybrid"); assert.equal(f.calls.vector, 1); assert.equal(f.calls.reserves, 0); assert.equal(f.calls.complete, 0);
     }
 });

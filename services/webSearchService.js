@@ -2,6 +2,7 @@ import Content from "../Models/Content.js";
 import { contentSearch } from "../validators/contentSearch.js";
 import embeddings from "./embeddingService.js";
 import planUsage from "./planUsageService.js";
+import { ASK_MAX_QUESTION_LENGTH } from '../validators/askQuestion.js';
 
 export const SEARCH_EXCERPT_LENGTH = 240;
 
@@ -78,7 +79,7 @@ export function createWebSearchService({ Contents = Content, embedding = embeddi
             throw new Error("Authenticated owner is required");
         }
 
-        const { q, words, searchText, limit } = contentSearch(query);
+        const { q, words, searchText, limit } = contentSearch(query, semanticQuota ? {} : { maxQueryLength: ASK_MAX_QUESTION_LENGTH });
         const filter = { userId, $text: { $search: searchText } };
         // Equality on userId is required by the existing compound text index.
         const wordLookup = Contents.find(filter).select(
@@ -126,15 +127,6 @@ export function createWebSearchService({ Contents = Content, embedding = embeddi
                         semanticUsage = await usage.getUsage(userId, "semantic");
                         note = semanticUsage.window === "week" ? `You used your ${semanticUsage.limit} meaning searches this week. They reset on Monday. Word search still works.` : "Meaning search resets tomorrow. Word search still works.";
 
-                        return;
-                    }
-                }
-                else
-                {
-                    semanticUsage = await usage.getUsage(userId, "semantic");
-
-                    if (semanticUsage.limit !== null && semanticUsage.used >= semanticUsage.limit)
-                    {
                         return;
                     }
                 }

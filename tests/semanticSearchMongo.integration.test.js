@@ -41,7 +41,8 @@ test("hybrid search, atomic semantic quota and source backfill on isolated Mongo
         fail = false;
         await service.search("ask", { q: "focus" }, { semanticQuota: false });
         assert.equal((await usage.getUsage("ask", "semantic")).used, 0);
-        assert.equal((await service.search("free", { q: "focus" }, { semanticQuota: false })).searchMode, "word");
+        assert.equal((await service.search("free", { q: "focus" }, { semanticQuota: false })).searchMode, "hybrid");
+        assert.equal((await usage.getUsage("free", "semantic")).used, 5);
     });
     await t.test("Pro has 200 semantic requests per UTC day", async () => {
         const leases = await Promise.all(Array.from({ length: 205 }, () => usage.reserve("pro", "semantic")));
