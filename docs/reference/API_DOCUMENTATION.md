@@ -1,6 +1,6 @@
 # Knowvia API
 
-The maintained executable contract is [swagger/UI/swagger-ui.js](swagger/UI/swagger-ui.js), served at `/api-docs`, `/api-docs.json`, and `/api-docs/health`. Existing API documentation version **2.2.0** is retained; package version is a separate convention.
+The maintained executable contract is [swagger/UI/swagger-ui.js](../../swagger/UI/swagger-ui.js), served at `/api-docs`, `/api-docs.json`, and `/api-docs/health`. Existing API documentation version **2.2.0** is retained; package version is a separate convention.
 
 ## Authentication
 Google application login starts at `GET /api/v1/auth/google/auth` (also `/api/v1/auth/google`). Supply an allowlisted `redirect_uri`, a 32–128 character base64url `client_nonce`, and the hexadecimal SHA-256 `code_challenge` of the extension verifier. The state-bound callback returns a short-lived exchange code. POST `exchange_code` and the 64-character hexadecimal `verifier` to `/api/v1/auth/google/exchange` to receive the application JWT. Send it as `Authorization: Bearer …` for authenticated operations.

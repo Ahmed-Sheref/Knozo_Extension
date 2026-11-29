@@ -2,7 +2,7 @@
 
 > Polar Sandbox integration now requires **Node.js 24+** (`@polar-sh/sdk@1.3.3`),
 > superseding the earlier Node 22 minimum below. See
-> [Polar billing setup](docs/polar-billing.md). The existing VM must be upgraded
+> [Polar billing setup](../polar-billing.md). The existing VM must be upgraded
 > separately before running this version. No deployment or VM change was made.
 
 > Deployment check (2026-11-27): the current `google-auth-library@11.3.1`
@@ -10,7 +10,7 @@
 > is incompatible with this dependency tree. Tests were run with Node 22.16.0.
 > Resolve the runtime choice before deployment; no VM configuration was changed.
 > Telegram, its webhook, scheduled quiz delivery and SDK have been removed.
-> See [the engineering audit](docs/engineering-audit.md) for actual verification.
+> See [the engineering audit](../engineering-audit.md) for actual verification.
 
 ## 📁 File Structure
 
