@@ -4,13 +4,15 @@
 <head>
 <meta charset="utf-8"/>
 <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
-<title>Knowvia — Capture knowledge</title>
+<title>Knozo — Capture knowledge</title>
 <script src="boot.js"></script>
 <link href="popup.css" rel="stylesheet"/>
 <link href="v2.css" rel="stylesheet"/>
+<link href="p13.css" rel="stylesheet"/>
+<link rel="stylesheet" href="billing.css"/>
 </head>
 <body>
-<div id="bootShell" role="status" aria-label="Opening Knowvia"><img class="logo-light" src="assets/knowvia-approved-wordmark.png" alt="Knowvia"/><img class="logo-dark" src="assets/knowvia-wordmark-dark.svg" alt="Knowvia"/><p>Opening your capture…</p><div class="boot-columns" aria-hidden="true"><div></div><div></div></div></div>
+<div id="bootShell" role="status" aria-label="Opening Knozo"><img class="logo-light" src="assets/knozo-wordmark.svg" alt="Knozo"/><img class="logo-dark" src="assets/knozo-wordmark-dark.svg" alt="Knozo"/><p>Opening your capture…</p><div class="boot-columns" aria-hidden="true"><div></div><div></div></div></div>
 <svg class="icon-definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
   <!-- Interface glyphs share a 24px grid; stroke and size inherit from the UI. -->
   <symbol id="icon-settings" viewBox="0 0 24 24"><path d="m9 3-.6 2.2-1.7 1-2.2-.6L2 9.9l1.6 1.6v2L2 15.1l2.5 4.3 2.2-.6 1.7 1L9 22h5l.6-2.2 1.7-1 2.2.6 2.5-4.3-1.6-1.6v-2L21 9.9l-2.5-4.3-2.2.6-1.7-1L14 3Z" transform="translate(.5 -1) scale(.96)"/><circle cx="12" cy="12" r="3"/></symbol>
@@ -36,7 +38,6 @@
   <symbol id="icon-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 21v-1a7 7 0 0 1 14 0v1"/></symbol>
   <symbol id="icon-inbox" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 14h4l2 3h4l2-3h4"/></symbol>
   <symbol id="icon-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></symbol>
-  <symbol id="icon-telegram" viewBox="0 0 24 24"><path d="m21 4-3 16-6-4-3 3 .7-5.2L18 7.5 7.5 12 3 10.5 21 4Z"/></symbol>
   <symbol id="icon-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v6h16v-6"/></symbol>
   <symbol id="icon-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
   <symbol id="icon-moon" viewBox="0 0 24 24"><path d="M21 13a9 9 0 1 1-10-10 7 7 0 0 0 10 10Z"/></symbol>
@@ -51,15 +52,8 @@
 <!-- Onboarding -->
 <div class="full-screen-center" id="onboardingView">
 <div class="onboard-container">
-<div class="welcome-brand"><span class="brand-lockup" role="img" aria-label="Knowvia"><img class="brand-mark" src="assets/knowvia-mark.svg" alt=""/><span aria-hidden="true">Knowvia</span></span><span class="welcome-version">BROWSER COMPANION</span></div>
-<div class="welcome-heading"><span class="onboard-eyebrow">SAVE · ORGANIZE · TAKE ACTION</span><h1>Capture knowledge.<br/><span>Turn it into action.</span></h1><p class="onboard-lead">Keep the articles, notes, and ideas that matter.<br/>Ready for your next step.</p></div>
-<div class="welcome-preview">
-<div class="preview-top"><span class="preview-bookmark" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-arrow-up-right"/></svg></span><span>A LITTLE LESS LOST. A LITTLE MORE DONE.</span></div>
-<div class="preview-title">From this tab to your knowledge.</div>
-<p class="preview-description">Capture a page or selection, add your tags, and save it to Knowvia. Connect TickTick to send a copy to your lists.</p>
-<div class="preview-bottom"><span>01 &nbsp; Capture</span><span>02 &nbsp; Organize</span><span>03 &nbsp; Save</span></div>
-</div>
-<div class="welcome-action-copy"><strong>Your knowledge starts here</strong><span>Sign in to save your first article.</span></div>
+<img class="signin-logo logo-light" src="assets/knozo-wordmark.svg" alt="Knozo"/><img class="signin-logo logo-dark" src="assets/knozo-wordmark-dark.svg" alt="Knozo"/>
+<div class="welcome-heading"><h1>Capture knowledge.<br/><span>Turn it into action.</span></h1><p class="onboard-lead">Keep the articles, notes, and ideas that matter.</p></div>
 <button class="google-auth-btn" id="connectGoogleBtn" type="button">
 <span aria-hidden="true" class="google-auth-icon">
 <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M21.6 12.23c0-.71-.06-1.39-.18-2.05H12v3.88h5.38a4.6 4.6 0 0 1-2 3.02v2.51h3.24c1.9-1.75 2.98-4.33 2.98-7.36Z"/><path fill="#34A853" d="M12 22c2.7 0 4.96-.9 6.62-2.41l-3.24-2.51c-.9.6-2.05.97-3.38.97-2.6 0-4.8-1.76-5.59-4.12H3.07v2.59A10 10 0 0 0 12 22Z"/><path fill="#FBBC05" d="M6.41 13.93a6 6 0 0 1 0-3.86V7.48H3.07a10 10 0 0 0 0 9.04l3.34-2.59Z"/><path fill="#EA4335" d="M12 5.95c1.47 0 2.79.51 3.82 1.51l2.87-2.87A9.6 9.6 0 0 0 12 2a10 10 0 0 0-8.93 5.48l3.34 2.59C7.2 7.71 9.4 5.95 12 5.95Z"/></svg>
@@ -77,7 +71,7 @@
 <!-- Main App -->
 <div id="appView" style="display: none;">
 <header class="popup-header">
-<span class="brand-lockup" role="img" aria-label="Knowvia"><img class="brand-mark" src="assets/knowvia-mark.svg" alt=""/><span aria-hidden="true">Knowvia</span></span>
+<span class="brand-lockup" role="img" aria-label="Knozo"><img class="brand-mark" src="assets/knozo-mark.svg" alt=""/><span aria-hidden="true">Knozo</span></span>
 <div class="header-actions">
 <button class="icon-button" id="tabSettings" type="button" aria-label="Open settings" aria-controls="panelSettings" aria-expanded="false" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-settings"/></svg></button>
 <button class="icon-button" id="closePopupBtn" type="button" aria-label="Close popup" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-close"/></svg></button>
@@ -90,7 +84,7 @@
 <label class="label" for="title">Title</label><input class="input" dir="auto" id="title" required maxlength="500" placeholder="Give your capture a title" type="text"/>
 <label class="label" for="url">Source URL</label><input class="input" id="url" placeholder="https://example.com/article" type="text"/>
 <div class="label-with-meta"><label class="label" for="rawText">Content / notes</label><span class="field-meta" id="captureCount">0 characters</span></div><textarea class="textarea" dir="auto" id="rawText" required maxlength="100000" placeholder="Your selected text, article content, or notes…" rows="4"></textarea>
-<section class="image-attachments" id="imageAttachments" tabindex="0" aria-labelledby="imagesHeading" aria-label="Images. Paste an image with Ctrl+V.">
+<section class="image-attachments" id="imageAttachments" tabindex="0" aria-labelledby="imagesHeading" aria-label="Images">
 <div class="attachment-toolbar"><h2 id="imagesHeading">Images</h2><span id="imageCount">0 / 6</span></div>
 <div class="image-actions"><button class="btn btn-secondary btn-sm" id="chooseImagesBtn" type="button">+ Add images</button><button class="btn btn-ghost btn-sm" id="pasteImageBtn" type="button">Paste from clipboard</button></div>
 <p class="attachment-help">PNG, JPG, WebP, GIF</p>
@@ -102,7 +96,7 @@
 <p class="capture-recovery" id="draftStorageError" role="status" hidden></p>
 </div>
 <section class="destination-section" aria-labelledby="destinationHeading">
-<div class="section-heading"><h2 id="destinationHeading">Save a copy to</h2><span id="destinationHelp">Knowvia always keeps a copy</span></div>
+<div class="section-heading"><h2 id="destinationHeading">Save a copy to</h2><span id="destinationHelp">Knozo always keeps a copy</span></div>
 <div class="destination-grid">
 <button class="destination-card" id="notionDestination" aria-pressed="false" type="button" disabled aria-haspopup="dialog" aria-controls="notionDestinationDialog" aria-describedby="notionCaptureHint"><span class="platform-logo notion-logo" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-notion"/></svg></span><span class="destination-copy"><strong>Notion</strong><span id="notionCaptureHint">Checking connection…</span></span><span class="selection-indicator" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-check"/></svg></span></button>
 <button class="destination-card" id="connectTickTickFromSaveBtn" aria-pressed="false" type="button" aria-describedby="ticktickCaptureHint"><span class="platform-logo ticktick-logo" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-ticktick"/></svg></span><span class="destination-copy"><strong>TickTick</strong><span id="ticktickCaptureHint">Checking connection…</span></span><span class="selection-indicator" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-check"/></svg></span></button>
@@ -123,7 +117,7 @@
 <span class="sr-only" id="projectPickerLabel">
             Loading lists...
         </span>
-<input aria-autocomplete="list" aria-controls="projectMenu" aria-describedby="projectSearchHint" aria-expanded="false" aria-labelledby="projectFieldLabel" autocomplete="off" class="project-search-input" id="projectSearchInput" role="combobox" aria-haspopup="listbox" placeholder="Search or choose a list…" spellcheck="false" type="text"/>
+<input aria-autocomplete="list" aria-controls="projectMenu" aria-describedby="projectSearchHint" aria-expanded="false" aria-labelledby="projectFieldLabel" autocomplete="off" class="project-search-input" id="projectSearchInput" role="combobox" aria-haspopup="listbox" aria-readonly="true" readonly placeholder="Choose a list" spellcheck="false" type="text"/>
 <button aria-controls="projectMenu" aria-expanded="false" aria-label="Toggle TickTick lists" class="project-picker-toggle" id="projectPickerToggleBtn" type="button">
 <span class="picker-chevron">
 <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-chevron-down"/></svg>
@@ -137,7 +131,7 @@
                                     </option>
 </select>
 </div>
-<button aria-label="Add new list" class="project-add-button" id="openCreateProjectBtn" title="Add new list" type="button">
+<button aria-label="New list" class="project-add-button" id="openCreateProjectBtn" title="New list" type="button">
 <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-plus"/></svg>
 </button>
 </div><p class="sr-only project-search-hint" id="projectSearchHint">Default destination: Inbox</p>
@@ -159,8 +153,8 @@
 </div>
 </div>
 </div>
-<div class="form-group" id="libraryDestination"><div class="section-heading"><h2>Your library</h2></div><div class="library-destination"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-document"/></svg><span>My Knowvia collection</span><span class="destination-included">Always included</span></div></div>
-<section id="syncReceipt" hidden aria-label="Save result"><div class="sync-primary-step" data-state="synced"><img class="sync-step-icon" src="assets/knowvia-mark.svg" alt=""/><span class="sync-step-name">Knowvia</span><span class="primary-save-result sync-step-state" role="status">Synchronized</span></div><p id="syncReceiptDetail" role="status" aria-live="polite"></p><div id="ticktickSyncRow" hidden><span>TickTick: </span><span id="ticktickSyncState"></span> <button class="text-button" id="ticktickSyncRetry" type="button" hidden>Retry TickTick</button></div><div id="notionSyncRow" hidden><span>Notion: </span><span id="notionSyncState"></span> <button class="text-button" id="notionSyncRetry" type="button" hidden>Retry Notion</button></div><button id="refreshSyncStatusBtn" class="text-button" type="button">Refresh status</button> <button id="openConfirmedNotionBtn" class="text-button" type="button" hidden>Open in Notion</button></section>
+<div class="form-group" id="libraryDestination"><div class="section-heading"><h2>Your library</h2></div><div class="library-destination"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-document"/></svg><span>My Knozo collection</span><span class="destination-included">Always included</span></div></div>
+<section id="syncReceipt" hidden aria-label="Save result"><div class="sync-primary-step" data-state="synced"><img class="sync-step-icon" src="assets/knozo-mark.svg" alt=""/><span class="sync-step-name">Knozo</span><span class="primary-save-result sync-step-state" role="status">Synchronized</span></div><p id="syncReceiptDetail" role="status" aria-live="polite"></p><div id="ticktickSyncRow" hidden><span>TickTick: </span><span id="ticktickSyncState"></span> <button class="text-button" id="ticktickSyncRetry" type="button" hidden>Retry TickTick</button></div><div id="notionSyncRow" hidden><span>Notion: </span><span id="notionSyncState"></span> <button class="text-button" id="notionSyncRetry" type="button" hidden>Retry Notion</button></div><button id="refreshSyncStatusBtn" class="text-button" type="button">Refresh status</button> <button id="openConfirmedNotionBtn" class="text-button" type="button" hidden>Open in Notion</button></section>
 <!-- Tags picker -->
 <div class="form-group compact-form-group" id="tagsField">
 <label class="label" id="tagsFieldLabel" for="tagInput">
@@ -190,8 +184,23 @@
 <!-- Settings Panel -->
 <section class="panel settings-panel" id="panelSettings" aria-labelledby="settingsHeading">
 <div class="settings-navigation"><button class="text-button" id="tabSave" type="button"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-arrow-left"/></svg> Back to capture</button><button aria-label="Toggle theme" class="icon-button" id="themeToggleBtn" type="button"></button></div>
-<div class="settings-intro"><div><h2 id="settingsHeading">Make it yours.</h2><p>Your account, connections, and preferences.</p></div><button class="btn btn-ghost btn-sm" id="refreshConnectionsBtn" type="button">Refresh</button></div>
+<div class="settings-intro"><div><h2 id="settingsHeading">Settings</h2><p>Manage your account, plan, and connected apps.</p></div><button class="btn btn-ghost btn-sm" id="refreshConnectionsBtn" type="button">Refresh</button></div>
 <p class="inline-feedback" id="preferencesStatus" role="status" hidden></p>
+<article class="settings-card">
+<div class="settings-card-header">
+<h3 class="settings-card-title">
+<span aria-hidden="true" class="settings-title-icon">
+<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-arrow-up-right"/></svg>
+</span>
+<span>Knozo dashboard</span>
+</h3>
+</div>
+<div class="settings-secondary-row">
+<span class="settings-helper">Your library, review, and quiz home in the browser.</span>
+<a class="btn btn-secondary btn-sm settings-action-button" id="openDashboardLink" target="_blank" rel="noopener" href="https://knozo.tech/web/">Open dashboard</a>
+</div>
+</article>
+<article class="settings-card billing-panel" id="billing-settings" hidden></article><article class="settings-card" id="ai-preferences-card"><h3 class="settings-card-title">Preferences</h3><label for="extension-ai-language">AI output language</label><select id="extension-ai-language" class="input" disabled><option value="" disabled>Existing default</option><option value="auto">Auto</option><option value="en">English</option><option value="ar">Arabic</option></select><p id="extension-ai-language-status" class="settings-helper" role="status"></p></article>
 <article class="settings-card settings-card--account">
 <div class="settings-card-header">
 <h3 class="settings-card-title">
@@ -278,65 +287,34 @@
 </label>
 </div>
 </article>
-<article class="settings-card settings-card--telegram" hidden inert>
-<div class="settings-card-header">
-<h3 class="settings-card-title">
-<span aria-hidden="true" class="settings-title-icon">
-<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-telegram"/></svg>
-</span>
-<span>Telegram quiz</span>
-</h3>
-<div class="status-pill status-pill--danger" id="telegramStatusPill">
-<span class="pill-dot"></span>
-<span id="telegramStatusText">
-                                    Not Connected
-                                </span>
-</div>
-</div>
-<label class="toggle-row settings-toggle-row settings-telegram-toggle" for="telegramQuizToggle">
-<span>Enable Telegram quiz delivery</span>
-<div class="toggle-wrap">
-<input checked="" id="telegramQuizToggle" type="checkbox"/>
-<span class="toggle-track">
-<span class="toggle-thumb"></span>
-</span>
-</div>
-</label>
-<div class="settings-telegram-options" id="telegramOptions" style="display: block;"><div class="telegram-action-row telegram-open-row"><button class="btn btn-primary btn-sm settings-open-bot settings-action-button" id="openTelegramBotBtn" type="button">
-                                Open Bot
-                            </button></div><div class="settings-command-group">
-<div class="settings-control-row">
-<code aria-label="Telegram connection command" class="settings-command" id="telegramCommand">
-                                        /start ...
-                                    </code>
-<button class="btn btn-secondary btn-sm settings-action-button" id="copyTelegramCommandBtn" type="button">
-                                        Copy
-                                    </button>
-</div>
-</div></div>
-</article>
 </section>
 </main>
 <footer class="app-footer" id="appFooter">
-<div class="save-actions" id="saveActions"><button class="btn btn-primary" id="saveArticleBtn" type="button" disabled><svg class="save-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-download"/></svg><span id="saveButtonLabel">Save capture</span><kbd id="saveShortcut" aria-hidden="true">Ctrl S</kbd></button></div>
-<div aria-atomic="true" aria-live="polite" class="status-bar status-bar--info" id="statusBar" role="status"><strong id="statusTitle">Ready to capture</strong><span aria-hidden="true" class="status-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-check"/></svg></span><div class="status-copy"><span class="status-message" id="statusText">Your next good idea, kept close.</span></div><div class="sync-primary-step" data-state="pending" hidden><img class="sync-step-icon" src="assets/knowvia-mark.svg" alt=""/><span class="sync-step-name">Knowvia</span><span class="sync-step-state">In progress</span></div><div class="status-progress" aria-hidden="true"><span></span></div></div>
+<div class="save-actions" id="saveActions"><button class="btn btn-primary" id="saveArticleBtn" type="button" disabled><svg class="save-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-download"/></svg><span id="saveButtonLabel">Save capture</span></button></div>
+<div class="capture-plan-footer"><span id="capture-plan-status" role="status">Checking your plan…</span><a id="capture-plan-link" href="https://knozo.tech/web/#plan" target="_blank" rel="noopener">Manage plan</a></div>
+<p id="summary-limit-notice" class="summary-limit-notice" role="status" hidden><span></span> <a target="_blank" rel="noopener">See Pro</a></p>
+<div aria-atomic="true" aria-live="polite" class="status-bar status-bar--info" id="statusBar" role="status"><strong id="statusTitle">Ready to capture</strong><span aria-hidden="true" class="status-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-check"/></svg></span><div class="status-copy"><span class="status-message" id="statusText">Your next good idea, kept close.</span></div><div class="sync-primary-step" data-state="pending" hidden><img class="sync-step-icon" src="assets/knozo-mark.svg" alt=""/><span class="sync-step-name">Knozo</span><span class="sync-step-state">In progress</span></div><div class="status-progress" aria-hidden="true"><span></span></div></div>
 </footer>
 </div>
 </div>
 <dialog class="destination-dialog" id="notionDestinationDialog" aria-labelledby="notionDialogTitle" aria-describedby="notionDialogDescription">
-<header class="destination-dialog-header"><span class="dialog-provider-icon notion-logo" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-notion"/></svg></span><div><h2 id="notionDialogTitle">Choose a destination</h2><p id="notionDialogDescription">Pages and data sources shared with Knowvia.</p></div><button class="icon-button" id="closeNotionDialogBtn" type="button" aria-label="Close Notion destinations"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-close"/></svg></button></header>
+<header class="destination-dialog-header"><span class="dialog-provider-icon notion-logo" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-notion"/></svg></span><div><h2 id="notionDialogTitle">Choose a destination</h2><p id="notionDialogDescription">Pages and data sources shared with Knozo.</p></div><button class="icon-button" id="closeNotionDialogBtn" type="button" aria-label="Close Notion destinations"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-close"/></svg></button></header>
 <div class="destination-search-row"><label class="destination-search" for="notionSearchInput"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-search"/></svg><span class="sr-only">Search Notion destinations</span><input id="notionSearchInput" type="search" placeholder="Search pages and data sources…" maxlength="200" autocomplete="off" spellcheck="false"/></label><button class="icon-button" id="refreshNotionDestinationsBtn" type="button" aria-label="Refresh Notion destinations" title="Refresh destinations"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-refresh"/></svg></button></div>
 <p class="destination-results-caption" id="notionResultsCaption" role="status" aria-live="polite">Choose where new captures will go.</p>
-<div class="destination-results-scroll" id="notionResultsScroll"><div class="destination-results" id="notionDestinationResults" role="listbox" aria-label="Notion destinations"></div><div class="destination-empty" id="notionDestinationState" role="status" aria-live="polite" hidden><span class="empty-state-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-search"/></svg></span><h3 id="notionDestinationStateTitle">No destinations found</h3><p id="notionDestinationStateText">Try another title, or share a page with Knowvia in Notion.</p><button class="btn btn-secondary" id="retryNotionDestinationsBtn" type="button" hidden>Try again</button></div><button class="btn btn-secondary load-more" id="loadMoreNotionDestinationsBtn" type="button" hidden>Load more destinations</button></div>
+<div class="destination-results-scroll" id="notionResultsScroll"><div class="destination-results" id="notionDestinationResults" role="listbox" aria-label="Notion destinations"></div><div class="destination-empty" id="notionDestinationState" role="status" aria-live="polite" hidden><span class="empty-state-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-search"/></svg></span><h3 id="notionDestinationStateTitle">No destinations found</h3><p id="notionDestinationStateText">Try another title, or share a page with Knozo in Notion.</p><button class="btn btn-secondary" id="retryNotionDestinationsBtn" type="button" hidden>Try again</button></div><button class="btn btn-secondary load-more" id="loadMoreNotionDestinationsBtn" type="button" hidden>Load more destinations</button></div>
 <p class="destination-dialog-error" id="notionDestinationError" role="alert" hidden></p>
 <footer class="destination-dialog-footer"><p>Default for captures with Notion enabled.</p><div class="destination-dialog-actions"><button class="text-button destructive-text" id="clearNotionDestinationBtn" type="button" hidden>Clear default</button><span class="dialog-actions-spacer"></span><button class="btn btn-secondary" id="cancelNotionDestinationBtn" type="button">Cancel</button><button class="btn btn-primary" id="confirmNotionDestinationBtn" type="button" disabled>Use destination</button></div></footer>
 </dialog>
+<script src="api-config.js"></script>
 <script src="v2-layout.js"></script>
+<script src="p13-layout.js"></script>
 <script src="notion.js"></script>
 <script src="provider-links.js"></script>
 <script src="sync-status.js"></script>
 <script src="image-limits.js"></script>
 <script src="attachments.js"></script>
 <script src="popup.js"></script>
+<script src="billing.js"></script>
+<script src="billing-extension.js"></script><script src="ai-preferences.js"></script>
 </body>
 </html>

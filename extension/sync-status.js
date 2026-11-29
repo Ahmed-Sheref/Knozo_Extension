@@ -1,3 +1,4 @@
+
 /* Read-only polling never starts a provider write. Explicit retries use the
    backend's persisted intent and claims, not current popup destination toggles. */
 (() =>
@@ -5,9 +6,9 @@
     const KEY = "knowvia_last_sync";
     const labels = {
         not_requested: "Not requested",
-        queued: "Queued",
-        pending: "In progress",
-        synced: "Synchronized",
+        queued: "Waiting",
+        pending: "Sending…",
+        synced: "Done",
         failed: "Failed",
         partial: "Partly saved",
         uncertain: "Needs review",
@@ -27,6 +28,10 @@
             heading.id = "syncProgressHeading";
             heading.setAttribute("role", "status");
             section.prepend(heading);
+            const stepMeta = document.createElement("small"); stepMeta.className = "p13-step-meta"; heading.append(stepMeta);
+            const homeLink = document.createElement("a"); homeLink.className = "p13-open-home"; homeLink.target = "_blank"; homeLink.rel = "noopener"; homeLink.textContent = "Open in knozo"; homeLink.hidden = true; section.append(homeLink);
+            section.querySelector(".sync-step-name").textContent = "Added to My knozo collection";
+            section.querySelector(".sync-primary-step .sync-step-icon").replaceWith(Object.assign(document.createElement("span"), {className:"sync-step-icon p13-done", innerHTML:'<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-check"/></svg>'}));
             const dismiss = document.createElement("button");
             dismiss.type = "button";
             dismiss.id = "dismissSyncReceiptBtn";
@@ -57,6 +62,7 @@
                 state.setAttribute("aria-live", "polite");
                 row.append(provider === "notion" ? document.getElementById("openConfirmedNotionBtn") : openTickTick);
             }
+            section.querySelector("#ticktickSyncRow").before(section.querySelector("#notionSyncRow"));
             let receipt = null,
                 timer = null,
                 busy = false,
@@ -85,6 +91,9 @@
                 userId: target.owner.userId,
                 contentId: target.contentId,
                 destinations: target.destinations,
+                landingNames: target.landingNames,
+                providerCopiesUnchanged: target.providerCopiesUnchanged === true,
+                preservedProviders: target.preservedProviders || [],
                 dismissed: target.dismissed === true,
                 reviewRequired: target.reviewRequired === true
             });
@@ -113,14 +122,30 @@
                 const active = states.some(state => ["queued", "pending"].includes(state.status));
                 const attention = states.some(state => ["failed", "partial", "uncertain"].includes(state.status));
                 const complete = receipt?.data && states.every(state => state.status === "synced");
-                // Stop automatic requests at the existing bound, not the save's
-                // pending presentation. A lookup failure is not completion.
-                deps.onProgress?.(Boolean(receipt && !historical && active));
-                heading.textContent = statusUnavailable ? "Saved · check sync status" : active ? "Syncing selected destinations…" : attention ? "Saved · some copies need attention" : complete ? "Saved successfully" : "Saved · checking copies…";
+                // A failed status request or exhausted polling budget
+                // must not lock the main Save button indefinitely.
+                const shouldHoldSave =
+                    active && !statusUnavailable && polls <= 12;
+
+                deps.onProgress?.(
+                    Boolean(receipt && !historical && shouldHoldSave)
+                );
+                heading.textContent = statusUnavailable ? "Saved · check sync status" : active ? "Saving page" : attention ? "Saved · some copies need attention" : complete ? "Saved" : "Saved · checking copies…";
+                const done = states.filter(state => state.status === "synced").length + 1;
+                stepMeta.textContent = active ? `step ${Math.min(done + 1, states.length + 1)} of ${states.length + 1}` : complete && !historical ? "just now" : "";
+                heading.append(stepMeta);
+                homeLink.hidden = !complete;
+                if (receipt?.contentId) homeLink.href = `${globalThis.KNOZO_DASHBOARD_ORIGIN}/web/?content=${encodeURIComponent(receipt.contentId)}`;
+                if (!historical && complete) deps.onResult?.(true);
                 section.dataset.progress = statusUnavailable ? "unknown" : active ? "pending" : attention ? "attention" : "complete";
                 openTickTick.hidden = !KnowviaProviderLinks.ticktick(receipt?.data?.ticktick);
                 refresh.hidden = !statusUnavailable && states.every(state => state.status === "synced" || state === receipt?.data?.ticktick && retryable(state));
-                detail.hidden = !notice && !states.some(state => state.status === "uncertain");
+                const needsReview = states.some(state => state.status === "uncertain");
+                const preservedLabels = (receipt?.preservedProviders || []).map(provider => provider === "notion" ? "Notion" : provider === "ticktick" ? "TickTick" : "").filter(Boolean);
+                const preservedCopyNote = receipt?.providerCopiesUnchanged && preservedLabels.length ?
+                    `Copy updated · ${preservedLabels.join(" and ")} kept.` : "";
+                detail.hidden = !notice && !needsReview && !preservedCopyNote;
+                if (!notice && !needsReview && preservedCopyNote) detail.textContent = preservedCopyNote;
                 for (const provider of ["ticktick", "notion"])
                 {
                     const state = receipt?.data?.[provider];
@@ -129,7 +154,11 @@
                     const retry = document.getElementById(`${provider}SyncRetry`);
                     row.hidden = !requested(state);
                     row.dataset.state = state?.status || "unknown";
-                    text.textContent = state ? labels[state.status] || "Status unavailable" : "";
+                    const providerLabel = provider === "notion" ? "Notion" : "TickTick";
+                    row.querySelector(".sync-step-name").textContent = state?.status === "synced" ? `Sent to ${providerLabel}` : state?.status === "pending" ? `Sending to ${providerLabel}` : `Send to ${providerLabel}`;
+                    row.querySelector(".sync-step-icon").innerHTML = state?.status === "synced" ? '<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-check"/></svg>' : state?.status === "pending" ? '<span class="p13-spinner"></span>' : '<span class="p13-step-dot"></span>';
+                    text.textContent = state?.status === "synced" ? receipt?.landingNames?.[provider] || labels.synced : state ? labels[state.status] || "Status unavailable" : "";
+                    retry.textContent = "Retry"; retry.setAttribute("aria-label", `Retry ${providerLabel}`);
                     if (provider === "notion")
                     {
                         if (state?.imageStatus === "expired") text.textContent = `${labels.partial} · images expired`;
@@ -364,7 +393,7 @@
             });
             return {
                 previous: asPrevious,
-                async saved(contentId, destinations, initialStatus = null)
+                async saved(contentId, destinations, initialStatus = null, landingNames = {}, options = {})
                 {
                     if (!/^[a-f0-9]{24}$/i.test(contentId)) return;
                     const operation = ++epoch;
@@ -385,6 +414,9 @@
                         contentId,
                         owner,
                         destinations,
+                        landingNames,
+                        providerCopiesUnchanged: options.providerCopiesUnchanged === true,
+                        preservedProviders: Array.isArray(options.preservedProviders) ? options.preservedProviders : [],
                         data: destinations ? Object.fromEntries(["ticktick", "notion"].map(provider => [provider, {
                             requested: Boolean(destinations[provider]?.enabled),
                             status: destinations[provider]?.enabled ? "queued" : "not_requested",
@@ -396,7 +428,7 @@
                     detail.textContent = "Checking sync status…";
                     render();
                     void persist(receipt).catch(() => {});
-                    if (!destinations || destinations.ticktick?.enabled || destinations.notion?.enabled)
+                    if (Object.values(receipt.data || {}).some(requested))
                     {
                         void read();
                     }
@@ -406,7 +438,9 @@
                     const stored = await deps.readLocal(KEY),
                         owner = await deps.getOwner();
                     if (receipt || !owner.isSignedIn || stored?.userId !== owner.userId || !/^[a-f0-9]{24}$/i.test(stored.contentId)) return;
-                    receipt = { contentId: stored.contentId, owner, destinations: stored.destinations, data: null,
+                    receipt = { contentId: stored.contentId, owner, destinations: stored.destinations, landingNames: stored.landingNames,
+                        providerCopiesUnchanged: stored.providerCopiesUnchanged === true,
+                        preservedProviders: Array.isArray(stored.preservedProviders) ? stored.preservedProviders : [], data: null,
                         dismissed: stored.dismissed === true, reviewRequired: stored.reviewRequired === true };
                     if (receipt.dismissed)
                     {

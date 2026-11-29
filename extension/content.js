@@ -101,12 +101,12 @@
   }
 
   // ─── Selection Caching with Debounce ──────────────────────────────────────
-  
+
   let cacheTimeout = null;
 
   function cacheSelection() {
     clearTimeout(cacheTimeout);
-    
+
     cacheTimeout = setTimeout(() => {
       const text = getSelectedText();
       if (!text) return;
@@ -163,6 +163,22 @@
         return true;
       }
 
+      if (message?.type === "GET_PAGE_IMAGES") {
+        // Only the current page's real rendered images; never synthesize candidates.
+        const seen = new Set();
+        const images = [];
+        for (const image of document.images) {
+          try {
+            const url = new URL(image.currentSrc || image.src, location.href);
+            if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || seen.has(url.href)) continue;
+            if (image.complete && image.naturalWidth === 0) continue;
+            seen.add(url.href);
+            images.push({ url: url.href, name: (image.alt || url.pathname.split("/").pop() || "Image").slice(0, 180) });
+          } catch { /* Ignore invalid sources. */ }
+        }
+        sendResponse({ ok: true, data: images });
+        return true;
+      }
       if (message?.type !== "GET_PAGE_CONTEXT") return;
 
       try {
@@ -186,7 +202,7 @@
         sendResponse({ ok: false, error: error.message });
       }
 
-      return true; 
+      return true;
     });
   } catch (error) {
     console.warn("[TickTick] Could not bind message listener. Extension might be invalidated.");

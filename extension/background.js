@@ -1,49 +1,128 @@
+
 /* =========================================================================
    background.js — Knowvia Extension Service Worker
    ========================================================================= */
 
-// const API_BASE = "https://carefree-alignment-production-7eff.up.railway.app/api/v1";
-const API_BASE = "http://localhost:3000/api/v1";
+importScripts("api-config.js");
+const API_BASE = globalThis.KNOZO_API_BASE;
 
 let oauthInProgress = false;
 
-// Chrome action popups cannot contain the approved desktop composition.
-// Reuse the capture page in a bounded extension window instead.
-const showKnowviaWindow = async (sourceTab = null) =>
-{
-    if (!chrome.windows.create) return chrome.action.openPopup();
-    const stored = await chrome.storage.local.get(["knowvia_capture_window"]);
-    if (Number.isInteger(stored.knowvia_capture_window))
-    {
-        try
-        {
-            const existing = await chrome.windows.get(stored.knowvia_capture_window, { populate: true });
-            const capture = existing.tabs?.find(tab => tab.url?.startsWith(chrome.runtime.getURL("popup.html")));
-            if (capture)
-            {
-                if (sourceTab?.id) await chrome.tabs.update(capture.id, { url: chrome.runtime.getURL(`popup.html?sourceTab=${sourceTab.id}`) });
-                return chrome.windows.update(existing.id, { focused: true });
-            }
-        }
-        catch { /* The previous capture window was closed. */ }
+// The action opens a standalone tall capture window that stays open while you work elsewhere.
+let captureWindowId = null;
+let captureWindowOpening = null;
+let captureStorageWrite = Promise.resolve();
+const CAPTURE_WINDOW_KEY = "knozoCaptureWindowId";
+
+const persistCaptureWindow = () => {
+  const id = captureWindowId;
+  captureStorageWrite = captureStorageWrite.then(async () => {
+    for (const storage of [chrome.storage?.session, chrome.storage?.local]) {
+      if (!storage) continue;
+      try { await storage.set({ [CAPTURE_WINDOW_KEY]: id }); }
+      catch { /* Discovery by extension URL remains available if storage fails. */ }
     }
-    const parent = sourceTab?.windowId ? await chrome.windows.get(sourceTab.windowId).catch(() => null) : null;
-    const width = Math.min(1270, Math.max(360, (parent?.width || 1440) - 80));
-    const height = Math.min(960, Math.max(420, (parent?.height || 1040) - 32));
-    const created = await chrome.windows.create({
-        url: chrome.runtime.getURL(`popup.html${sourceTab?.id ? `?sourceTab=${sourceTab.id}` : ""}`),
-        type: "popup", width, height, focused: true,
-        ...(Number.isFinite(parent?.left) && Number.isFinite(parent?.top) ? {
-            left: Math.round(parent.left + (parent.width - width) / 2),
-            top: Math.round(parent.top + (parent.height - height) / 2)
-        } : {})
-    });
-    await chrome.storage.local.set({ knowvia_capture_window: created.id });
+  });
+  return captureStorageWrite;
 };
-chrome.action.onClicked?.addListener(tab =>
-{
-    void showKnowviaWindow(tab).catch(() => chrome.action.setBadgeText({ text: "!" }));
+
+const isCaptureWindow = win => {
+  const popupUrl = chrome.runtime.getURL("popup.html");
+  return win?.type === "popup" && win.tabs?.some(tab =>
+    tab.url === popupUrl || tab.url?.startsWith(`${popupUrl}?`));
+};
+
+const recoverCaptureWindow = async () => {
+  const candidates = [captureWindowId];
+  for (const storage of [chrome.storage?.session, chrome.storage?.local]) {
+    try { candidates.push((await storage?.get([CAPTURE_WINDOW_KEY]))?.[CAPTURE_WINDOW_KEY]); }
+    catch { /* Try the fallback and discover open extension windows below. */ }
+  }
+  for (const id of new Set(candidates.filter(Number.isInteger))) {
+    const existing = await chrome.windows.get(id, { populate: true }).catch(() => null);
+    if (isCaptureWindow(existing)) return existing;
+  }
+  // Also covers extension reload, failed persistence and reused browser window IDs.
+  const windows = await chrome.windows.getAll?.({ populate: true });
+  return windows?.find(isCaptureWindow) || null;
+};
+
+const createOrFocusCaptureWindow = async () => {
+  const existing = await recoverCaptureWindow();
+  if (existing) {
+    try {
+      await chrome.windows.update(existing.id, { focused: true });
+      captureWindowId = existing.id;
+      await persistCaptureWindow();
+      return;
+    } catch { /* Closed between discovery and focus; create a replacement. */ }
+  }
+  captureWindowId = null;
+  await persistCaptureWindow();
+
+  const current = await chrome.windows.getLastFocused({ populate: true }).catch(() => null);
+  const sourceTab = current?.tabs?.find((tab) => tab.active);
+  const width = 460;
+  const height = Number.isFinite(current?.height) ? Math.max(560, Math.min(860, Math.round(current.height * 0.84))) : 780;
+  const createData = {
+    url: Number.isInteger(sourceTab?.id) ? `popup.html?sourceTab=${sourceTab.id}` : "popup.html",
+    type: "popup",
+    width,
+    height,
+    focused: true
+  };
+  if (Number.isFinite(current?.left) && Number.isFinite(current?.width)) {
+    createData.left = Math.max(0, Math.round(current.left + current.width - width - 12));
+    createData.top = Number.isFinite(current?.top)
+      ? Math.max(0, Math.round(current.top + (current.height - height) / 2))
+      : 0;
+  }
+  const win = await chrome.windows.create(createData);
+  captureWindowId = typeof win?.id === "number" ? win.id : null;
+  await persistCaptureWindow();
+};
+
+const openCaptureWindow = () => {
+  if (!captureWindowOpening) {
+    captureWindowOpening = createOrFocusCaptureWindow().finally(() => {
+      captureWindowOpening = null;
+    });
+  }
+  return captureWindowOpening;
+};
+
+chrome.windows.onRemoved?.addListener((windowId) => {
+  if (windowId === captureWindowId) {
+    captureWindowId = null;
+    void persistCaptureWindow();
+  }
 });
+const requestCaptureWindow = () => openCaptureWindow().catch(() => {
+  console.warn("[CAPTURE] Could not open capture window");
+});
+chrome.action.onClicked?.addListener(requestCaptureWindow);
+const showKnowviaWindow = openCaptureWindow;
+// Friendly texts for provider linking failures. The reason code itself stays
+// in logs; the user only sees what to do next.
+const linkFailureMessage = (provider, reason) =>
+{
+    const messages = {
+        NOTION_LINK_CANCELLED: "Connection wasn't completed. Try again when you're ready.",
+        TICKTICK_LINK_CANCELLED: "Connection wasn't completed. Try again when you're ready.",
+        NOTION_ACCOUNT_CONFLICT: "This Notion workspace is already connected to a different Knozo account. Disconnect it there first, or authorize a different workspace.",
+        TICKTICK_ACCOUNT_CONFLICT: `This ${provider} account is already connected to a different Knozo account. Disconnect it there first, then try again.`,
+        GOOGLE_IDENTITY_REQUIRED: "Sign in with Google first, then connect.",
+        LINK_USER_NOT_FOUND: "Sign in again, then connect.",
+        NOTION_OAUTH_FAILED: `${provider} couldn't confirm the connection. Try again.`,
+        TICKTICK_OAUTH_FAILED: `${provider} couldn't confirm the connection. Try again.`,
+        NOTION_LINK_UNAVAILABLE: `${provider} connection is not available right now. Try again later.`,
+        TICKTICK_LINK_UNAVAILABLE: `${provider} connection is not available right now. Try again later.`,
+        TICKTICK_FINGERPRINT_UNAVAILABLE: `${provider} connection is not available right now. Try again later.`,
+        TOKEN_ENCRYPTION_UNAVAILABLE: `${provider} connection is not available right now. Try again later.`,
+        INVALID_LINK_PARAMETERS: `${provider} connection is not available right now. Try again later.`
+    };
+    return messages[reason] || "The connection didn't complete. Close this window and try again.";
+};
 
 const startOAuthFlow = async (
 {
@@ -95,11 +174,11 @@ const startOAuthFlow = async (
         if (!response.ok)
         {
             const messages = {
-                400: "This extension's callback is not allowed. Check the backend's extension configuration.",
+                400: `${provider} connection is not available right now. Try again later.`,
                 401: "Your session expired. Sign in with Google again.",
                 403: "Sign in with Google before connecting an integration.",
                 409: `${provider} belongs to another account. No connection was replaced.`,
-                503: `${provider} linking is not configured on this server. Please try again after setup.`
+                503: `${provider} connection is not available right now. Try again later.`
             };
             throw Object.assign(new Error(messages[response.status] || `${provider} is unavailable. Please try again.`), { safeMessage: true });
         }
@@ -166,7 +245,7 @@ const startOAuthFlow = async (
 
     if (!finalRedirectUrl)
     {
-        throw new Error("OAuth redirect URL was not received");
+        throw Object.assign(new Error("OAuth redirect URL was not received"), { oauthCode: 'OAUTH_EMPTY_CALLBACK' });
     }
 
     const url = new URL(finalRedirectUrl);
@@ -175,23 +254,34 @@ const startOAuthFlow = async (
     if (url.origin !== expectedUrl.origin || url.pathname !== expectedUrl.pathname ||
         (linking && (url.username || url.password || url.hash)))
     {
-        throw new Error("Unexpected OAuth redirect URL");
+        throw Object.assign(new Error("Unexpected OAuth redirect URL"), { oauthCode: 'OAUTH_REDIRECT_MISMATCH' });
     }
 
     if (linking)
     {
+        const markerValue = url.searchParams.get(linkConfig.marker);
+        const reason = url.searchParams.get("reason");
+        const keysValid = [...url.searchParams.keys()].every(key => ["client_nonce", linkConfig.marker, "reason"].includes(key));
         if (url.searchParams.getAll("client_nonce").length !== 1 ||
             url.searchParams.get("client_nonce") !== clientNonce ||
             url.searchParams.getAll(linkConfig.marker).length !== 1 ||
-            url.searchParams.get(linkConfig.marker) !== "connected" ||
-            [...url.searchParams.keys()].some(key => !["client_nonce", linkConfig.marker].includes(key)))
+            !keysValid)
         {
-            throw new Error(`Invalid ${provider} linking callback`);
+            throw Object.assign(new Error(`Invalid ${provider} linking callback`), { oauthCode: 'OAUTH_CALLBACK_INVALID' });
+        }
+        // A provider-side failure comes back as marker=error with a safe reason.
+        if (markerValue === "error")
+        {
+            throw Object.assign(new Error(linkFailureMessage(provider, reason)), { safeMessage: true });
+        }
+        if (markerValue !== "connected" || reason !== null)
+        {
+            throw Object.assign(new Error(`Invalid ${provider} linking callback`), { oauthCode: 'OAUTH_CALLBACK_INVALID' });
         }
         const currentSession = await chrome.storage.local.get(["sk_token", "sk_userId"]);
         if (currentSession.sk_token !== session.sk_token || currentSession.sk_userId !== session.sk_userId)
         {
-            throw new Error(`Application session changed; connect ${provider} again.`);
+            throw Object.assign(new Error(`Application session changed; connect ${provider} again.`), { oauthCode: 'OAUTH_SESSION_CHANGED' });
         }
         // A reconnect may select another account. Discard its predecessor's lists.
         await chrome.storage.local.set({
@@ -341,14 +431,33 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) =>
     })().catch(async (error) =>
     {
         // Provider errors can contain callback URLs. Persist only controlled UI text.
-        const cancelled = /cancel|closed|did not approve/i.test(error.message || "");
+        const cancelled =
+            /cancel|closed|did not approve|denied|access_denied/i.test(
+                error.message || ""
+            );
+        const networkDown =
+            /failed to fetch|networkerror|load failed/i.test(
+                error.message || ""
+            );
+
+        // Store only a bounded, controlled diagnosis. Provider errors may contain
+        // authorization URLs or credentials and must never be logged verbatim.
+        const callbackCodes = new Set(['OAUTH_EMPTY_CALLBACK', 'OAUTH_REDIRECT_MISMATCH', 'OAUTH_CALLBACK_INVALID', 'OAUTH_SESSION_CHANGED']);
+        const diagnosticCode = callbackCodes.has(error.oauthCode) ? error.oauthCode :
+            error.safeMessage ? 'OAUTH_PROVIDER_REJECTED' : cancelled ? 'OAUTH_CANCELLED' :
+            networkDown ? 'OAUTH_NETWORK_FAILED' : /authorization page could not be loaded/i.test(error.message || '') ? 'OAUTH_PAGE_LOAD_FAILED' : 'OAUTH_FLOW_FAILED';
+        console.warn('[OAUTH] Connection failed', { provider, code: diagnosticCode });
+
         await chrome.storage.local.set({
             sk_auth_ui: {
                 provider,
                 status: "error",
-                message: error.safeMessage ? error.message : cancelled
+                code: diagnosticCode,
+                message: error.safeMessage ? error.message : networkDown
+                    ? "Couldn't reach the Knozo server. Check your internet connection and that the server is running, then try again."
+                    : cancelled
                     ? "Connection cancelled. Try again when you're ready."
-                    : "Connection wasn't completed. Try again when you're ready.",
+                    : `${provider} didn't finish connecting. Close the connection window and try again.`,
                 updatedAt: Date.now()
             }
         });
@@ -369,17 +478,18 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) =>
 
 // ─── Context Menu ────────────────────────────────────────────────────────────
 
-chrome.runtime.onInstalled.addListener(() => {
+chrome.runtime.onInstalled?.addListener(() => {
   chrome.contextMenus.create({
     id:       "save-to-ticktick",
-    title:    "Capture with Knowvia",
+    title:    "Capture with Knozo",
     contexts: ["selection", "page"],
   });
 });
 
-chrome.contextMenus.onClicked.addListener((info, tab) => {
+chrome.contextMenus?.onClicked.addListener((info, tab) => {
   if (info.menuItemId !== "save-to-ticktick") return;
 
+  void requestCaptureWindow();
   // Ask content script for properly formatted selected text + page metadata
   chrome.tabs.sendMessage(tab.id, { type: "GET_PAGE_CONTEXT" }, (response) => {
     const text      = response?.ok && response.data.selectedText

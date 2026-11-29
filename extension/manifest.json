@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "Knowvia \u2014 Capture knowledge",
+  "name": "Knozo — Capture knowledge",
   "version": "2.2.0",
-  "description": "Capture knowledge. Turn it into action. Save articles, selections, and notes to Knowvia and your connected TickTick lists.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArjEJtOjIYVSW9tTRPUE/ppPnfMikpzbFsBxFUZbnbb6ewIqEW+Eg4rl5CpBjNTyDe3Fn+psIvKmShWfa05vVqgHVc5mF5s3MUWxaMZxMXrx0c4u5lB8NtfEmXllFPZLD3wOtN155nCEXqCMGa1pjRk2nKhGYivv88AA+58+Hs1DxEoulp2qwx9K2U5OGFInu0hbxXP7ghvkSKVjnIyVQNvxIDeFf7PSzuUt+F94klLmLs05gN3kLF8CzBayLoMddoHLn3ompgfFDhcNwQOAZGU/tLmpRhUtc11nirGN3jzWSj8pbSamMyL+gEfmveSWJyW184QMmZwpetKXw0j9QVQIDAQAB",
+  "description": "Capture knowledge. Turn it into action. Save articles, selections, and notes to Knozo and your connected TickTick lists.",
   "permissions": [
     "activeTab",
     "storage",
@@ -17,13 +18,11 @@
     "https://accounts.google.com/*",
     "https://ticktick.com/*",
     "https://api.ticktick.com/*",
-    "https://t.me/*",
-    "https://telegram.me/*",
     "<all_urls>",
     "http://localhost:3000/*"
   ],
   "action": {
-    "default_title": "Capture with Knowvia",
+    "default_title": "Capture with Knozo",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",
@@ -51,5 +50,9 @@
   "oauth2": {
     "client_id": "YOUR_GOOGLE_CLIENT_ID_IF_NEEDED",
     "scopes": []
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
   }
 }

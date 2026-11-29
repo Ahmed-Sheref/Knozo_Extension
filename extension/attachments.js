@@ -8,6 +8,54 @@
     const { maximum, sizeLimit } = KnowviaImageLimits;
     const types = new Set(KnowviaImageLimits.types);
     let notionSelected = false;
+    let pageImages = [], pageEpoch = 0, clipboardEmpty = false;
+    const menu = document.createElement("div"); menu.className = "p13-image-menu"; menu.hidden = true;
+    const addButton = document.createElement("button"); addButton.type = "button"; addButton.className = "p13-image-add"; addButton.textContent = "+ Add images"; addButton.setAttribute("aria-label", "Add images"); addButton.setAttribute("aria-expanded", "false");
+    addButton.append(byId("imageCount"));
+    const imageRow = document.createElement("div"); imageRow.className = "p13-image-row";
+    const imageLabel = document.createElement("span"); imageLabel.className = "p13-image-label";
+    imageRow.innerHTML = '<span class="p13-image-neutral"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-image"/></svg></span>';
+    imageRow.append(imageLabel, addButton);
+    const toolbar = document.querySelector("#imageAttachments .attachment-toolbar"); toolbar.hidden = true;
+    const actions = document.querySelector("#imageAttachments .image-actions"); actions.hidden = true;
+    const upload = byId("chooseImagesBtn"), pasteButton = byId("pasteImageBtn");
+    const glyph = name => `<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-${name}"/></svg>`;
+    pasteButton.innerHTML = `${glyph("document")}<span>Paste from clipboard</span>`;
+    upload.innerHTML = `${glyph("download")}<span>Upload an image</span>`;
+    const choosePage = document.createElement("button"); choosePage.type = "button"; choosePage.innerHTML = `${glyph("image")}<span>Choose from the page</span><small>0</small>`; choosePage.disabled = true;
+    for (const b of [pasteButton, choosePage, upload]) b.className = "p13-menu-option";
+    const warning = document.createElement("div"); warning.className = "p13-clipboard-warning"; warning.textContent = "No image on the clipboard · copy an image first"; warning.hidden = true;
+    const pagePicker = document.createElement("div"); pagePicker.className = "p13-page-picker"; pagePicker.hidden = true;
+    menu.append(warning, pasteButton, choosePage, upload, pagePicker);
+    toolbar.after(imageRow, menu);
+    byId("imageAttachments").querySelectorAll(".attachment-help:not([id])").forEach(n => n.hidden = true);
+    const closeMenu = () => { menu.hidden = true; pagePicker.hidden = true; addButton.setAttribute("aria-expanded", "false"); };
+    addButton.addEventListener("click", () => { if (blocked()) return; if (!menu.hidden) { closeMenu(); return; } clipboardEmpty = false; warning.hidden = true; pasteButton.disabled = false; menu.hidden = false; pagePicker.hidden = true; addButton.setAttribute("aria-expanded", "true"); });
+    async function loadPageImages(tabId) {
+        const epoch = ++pageEpoch; pageImages = []; update();
+        if (!Number.isInteger(tabId)) return;
+        try { const response = await chrome.tabs.sendMessage(tabId, { type: "GET_PAGE_IMAGES" }); if (epoch === pageEpoch && response?.ok && Array.isArray(response.data)) { pageImages = response.data.filter(item => item && typeof item.url === "string" && typeof item.name === "string"); update(); } }
+        catch { /* Restricted pages have no available page images. */ }
+    }
+    choosePage.addEventListener("click", () => {
+        if (blocked() || !pageImages.length) return;
+        pagePicker.replaceChildren(); pagePicker.hidden = false;
+        for (const item of pageImages) {
+            const b = document.createElement("button"); b.type = "button"; b.className = "p13-page-image"; b.textContent = item.name; b.title = item.name;
+            b.addEventListener("click", async () => {
+                if (blocked()) return; b.disabled = true;
+                try {
+                    const url = new URL(item.url); if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) throw new Error();
+                    const response = await fetch(url.href, { credentials: "omit", redirect: "error", signal: AbortSignal.timeout(15000) });
+                    if (!response.ok) throw new Error(); const type = (response.headers.get("content-type") || "").split(";")[0]; if (!types.has(type)) throw new Error();
+                    const reader = response.body.getReader(); const chunks = []; let bytes = 0;
+                    try { while (true) { const result = await reader.read(); if (result.done) break; bytes += result.value.length; if (bytes > sizeLimit) { await reader.cancel(); throw new Error(); } chunks.push(result.value); } } finally { reader.releaseLock(); }
+                    await add([new File(chunks, item.name, { type })]); closeMenu();
+                } catch { error.textContent = "Could not read this image. Choose another file."; error.hidden = false; }
+                finally { b.disabled = false; }
+            }); pagePicker.append(b);
+        }
+    });
     let api;
     let images = [];
     let generation = 0;
@@ -18,6 +66,10 @@
     {
         byId("imageCount").textContent = `${images.length} / ${maximum}`;
         grid.hidden = images.length === 0;
+        imageLabel.textContent = images.length ? `${images.length} image${images.length === 1 ? "" : "s"} added${images.length === 1 && images[0].file.name.startsWith("Pasted image.") ? " · pasted just now" : ""}` : `No images added · ${pageImages.length} on the page`;
+        choosePage.querySelector("small").textContent = String(pageImages.length);
+        choosePage.disabled = pageImages.length === 0;
+        addButton.disabled = images.length >= maximum;
         byId("notionImageOptions").hidden = !notionSelected || images.length === 0;
     };
     const remove = entry =>
@@ -35,7 +87,7 @@
         entry.node.remove();
         error.hidden = true;
         update();
-        byId("chooseImagesBtn").focus();
+        addButton.focus();
     };
     const thumbnail = (file, url) =>
     {
@@ -147,17 +199,17 @@
             if (operation !== generation) return;
             if (!files.length) throw new Error();
             await add(files);
+            closeMenu();
         }
         catch
         {
             if (operation !== generation) return;
-            error.textContent = "Copy an image, then paste with Ctrl+V or try again.";
-            error.hidden = false;
+            clipboardEmpty = true; warning.hidden = false;
         }
         finally
         {
             clipboardPending = false;
-            button.disabled = false;
+            button.disabled = clipboardEmpty;
             button.removeAttribute("aria-busy");
         }
     });
@@ -165,7 +217,7 @@
     {
         const files = [...input.files];
         input.value = "";
-        if (!blocked()) void add(files);
+        if (!blocked()) void add(files).then(closeMenu);
     });
     byId("panelSave").addEventListener("paste", paste);
     const reset = () =>
@@ -186,6 +238,7 @@
     byId("includeNotionImages").addEventListener("change", update);
     window.KnowviaImages = {
         reset,
+        loadPageImages,
         count: () => images.length,
         refresh: selected => { notionSelected = selected; update(); },
         async prepare({ request, identity, verifyIdentity, notion })
@@ -263,5 +316,6 @@
             }
         }
     };
+    update();
     window.addEventListener("pagehide", reset);
 })();

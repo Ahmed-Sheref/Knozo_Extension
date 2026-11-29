@@ -1,9 +1,10 @@
+
 <svg xmlns="http://www.w3.org/2000/svg" width="1270" height="64" viewBox="0 0 1270 64" fill="none">
   <defs>
-    <linearGradient id="ink" x1="360" y1="0" x2="1250" y2="64" gradientUnits="userSpaceOnUse"><stop stop-color="#2985ff"/><stop offset="1" stop-color="#8054ef"/></linearGradient>
+    <linearGradient id="ink" x1="360" y1="0" x2="1250" y2="64" gradientUnits="userSpaceOnUse"><stop stop-color="#0e7c5f"/><stop offset="1" stop-color="#c2913b"/></linearGradient>
     <linearGradient id="fade"><stop offset=".15" stop-color="white" stop-opacity="0"/><stop offset=".48" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity=".25"/></linearGradient>
     <linearGradient id="fall" x2="0" y2="1"><stop stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient>
-    <radialGradient id="glow"><stop stop-color="#7b5af4" stop-opacity=".12"/><stop offset="1" stop-color="#7b5af4" stop-opacity="0"/></radialGradient>
+    <radialGradient id="glow"><stop stop-color="#0e7c5f" stop-opacity=".12"/><stop offset="1" stop-color="#0e7c5f" stop-opacity="0"/></radialGradient>
     <mask id="network"><path fill="url(#fade)" d="M0 0h1270v64H0z"/></mask>
     <mask id="bottom"><path fill="url(#fall)" d="M0 0h1270v64H0z"/></mask>
   </defs>

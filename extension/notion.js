@@ -100,8 +100,8 @@
                 NOTION_RECONNECT_REQUIRED: "Reconnect Notion to restore access to your workspace.",
                 NOTION_NOT_CONNECTED: "Connect Notion before choosing a destination.",
                 NOTION_REFRESH_UNAVAILABLE: "Notion is reconnecting. Try again shortly, or reconnect from Settings.",
-                NOTION_PERMISSION_DENIED: "Check that this page or database is shared with Knowvia and allows new content.",
-                NOTION_RESOURCE_NOT_FOUND: "This destination is no longer available. Share it with Knowvia or choose another.",
+                NOTION_PERMISSION_DENIED: "Check that this page or database is shared with Knozo and allows new content.",
+                NOTION_RESOURCE_NOT_FOUND: "This destination is no longer available. Share it with Knozo or choose another.",
                 NOTION_SCHEMA_INVALID: "This data source needs a title field. Choose another destination or update it in Notion.",
                 NOTION_CONNECTION_CHANGED: "Your Notion connection changed. Refresh and choose the destination again.",
                 NOTION_RATE_LIMITED: "Notion needs a moment. Wait before trying again.",
@@ -127,7 +127,7 @@
                 connected ? selectionReady ? "Choose a destination" : "Check destination" : reconnect ? "Reconnect workspace" :
                 access === "error" ? "Check connection" : "Connect your workspace";
             el.notionDestination.setAttribute("aria-pressed", String(deps.isSelected()));
-            el.notionCaptureHint.textContent = connected ? deps.isSelected() ? "Connected · enabled" : "Connected · off" : el.notionCaptureHint.textContent;
+            el.notionCaptureHint.textContent = connected ? "Connected" : el.notionCaptureHint.textContent;
             el.notionDestination.setAttribute("aria-label", deps.isSelected() ? "Disable Notion for this capture" : "Enable Notion for this capture");
             document.getElementById("notionSaveConfig").hidden = false;
             document.getElementById("notionSaveDestinationName").textContent = selected ? label(destination) : "Choose a destination";
@@ -290,12 +290,12 @@
                         block: "nearest"
                     });
                 }
-                el.notionResultsCaption.textContent = `${choices.length} destination${choices.length === 1 ? "" : "s"}${query ? " found" : " shared with Knowvia"}`;
+                el.notionResultsCaption.textContent = `${choices.length} destination${choices.length === 1 ? "" : "s"}${query ? " found" : " shared with Knozo"}`;
                 el.loadMoreNotionDestinationsBtn.hidden = !nextCursor;
                 el.notionDestinationState.hidden = choices.length > 0;
                 el.notionDestinationStateTitle.textContent = "No destinations found";
-                el.notionDestinationStateText.textContent = query ? "Try a different title, or share a page with Knowvia in Notion." :
-                    "Share a page or database with Knowvia in Notion, then refresh this list.";
+                el.notionDestinationStateText.textContent = query ? "Try a different title, or share the page with Knozo in Notion first." :
+                    "In Notion: open or create a page, then Share, and invite Knozo. Come back and refresh this list.";
                 el.retryNotionDestinationsBtn.hidden = false;
                 el.retryNotionDestinationsBtn.textContent = "Refresh destinations";
                 await rememberDisplay();

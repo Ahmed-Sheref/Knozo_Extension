@@ -1,3 +1,4 @@
+
 /* Approved V2 composition, using existing controls and API handlers. No demo data. */
 (() =>
 {
@@ -154,6 +155,7 @@
                 sourceError.textContent = "Enter a valid URL without sign-in details.";
                 sourceError.hidden = false;
                 url.setAttribute("aria-invalid", "true");
+                url.dispatchEvent(new Event("p13-edit"));
                 url.focus();
                 return false;
             }
@@ -171,18 +173,18 @@
     {
         brand.replaceChildren();
         const logo = document.createElement("img");
-        logo.src = "assets/knowvia-approved-wordmark.png";
-        logo.alt = "Knowvia";
+        logo.src = "assets/knozo-wordmark.svg";
+        logo.alt = "Knozo";
         logo.className = "v2-wordmark";
         logo.classList.add("logo-light");
         const darkLogo = logo.cloneNode();
-        darkLogo.src = "assets/knowvia-wordmark-dark.svg";
+        darkLogo.src = "assets/knozo-wordmark-dark.svg";
         darkLogo.classList.remove("logo-light");
         darkLogo.classList.add("logo-dark");
         brand.append(logo, darkLogo);
     }
     // Native dialog gives the approved overlay a focus trap, Escape and inert backdrop.
-    const dialog = make("dialog", "v2-platform-dialog", '<header><div><span class="v2-eyebrow">KNOWVIA SETTINGS</span><h2 id="platformDialogTitle">Your platforms</h2></div><button id="closePlatformsBtn" class="icon-button" aria-label="Close platform settings" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-close"/></svg></button></header><p id="platformDialogDescription">Decide what appears on your save page. You can bring a platform back any time.</p><section class="v2-platform-options"><div class="v2-options-heading"><strong>Show on save page</strong><span id="visiblePlatformCount">2 of 2 visible</span></div><div id="platformOptions"></div><p class="v2-platform-hint">Hiding a platform removes it from the main form, not your account. To temporarily skip saving to a visible platform, use its switch on the save page.</p></section><footer><button id="resetPlatformsBtn" class="btn btn-secondary btn-sm" type="button">Reset defaults</button><button id="donePlatformsBtn" class="btn btn-primary" type="button">Done</button></footer>');
+    const dialog = make("dialog", "v2-platform-dialog", '<header><div><span class="v2-eyebrow">KNOZO SETTINGS</span><h2 id="platformDialogTitle">Your platforms</h2></div><button id="closePlatformsBtn" class="icon-button" aria-label="Close platform settings" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-close"/></svg></button></header><p id="platformDialogDescription">Decide what appears on your save page. You can bring a platform back any time.</p><section class="v2-platform-options"><div class="v2-options-heading"><strong>Show on save page</strong><span id="visiblePlatformCount">2 of 2 visible</span></div><div id="platformOptions"></div><p class="v2-platform-hint">Hiding a platform removes it from the main form, not your account. To temporarily skip saving to a visible platform, use its switch on the save page.</p></section><footer><button id="resetPlatformsBtn" class="btn btn-secondary btn-sm" type="button">Reset defaults</button><button id="donePlatformsBtn" class="btn btn-primary" type="button">Done</button></footer>');
     dialog.id = "platformVisibilityDialog";
     dialog.setAttribute("aria-labelledby", "platformDialogTitle");
     dialog.setAttribute("aria-describedby", "platformDialogDescription");
@@ -192,10 +194,14 @@
             ["ticktick", "TickTick", "showTicktickPlatform", "Tasks and reminders"]
         ])
         byId("platformOptions").append(make("label", "v2-platform-option", `<span class="platform-logo ${provider}-logo"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-${provider}"/></svg></span><span class="v2-platform-copy"><strong>${label}</strong><small>${description}</small></span><input id="${inputId}" aria-label="Show ${label} on save page" type="checkbox" checked/><span class="v2-visibility-switch" aria-hidden="true"></span>`));
-    const settings = make("article", "settings-card v2-platform-settings", '<h3>Your platforms</h3><p>Choose what appears on your save page. Your connections stay available.</p>');
+    const settings = make("article", "settings-card v2-platform-settings", '<h3>Your platforms</h3><p>Choose platforms shown when saving.</p>');
     settings.id = "platformVisibilitySettings";
     byId("panelSettings").append(settings);
     const platformControls = dialog.querySelector(".v2-platform-options");
+    const platformHint = platformControls.querySelector('.v2-platform-hint');
+    const platformHelp = make('details', 'settings-context-help');
+    const platformSummary = document.createElement('summary'); platformSummary.textContent = 'About hiding platforms';
+    platformHelp.append(platformSummary, platformHint); platformControls.append(platformHelp);
     const resetControl = byId("resetPlatformsBtn");
     settings.append(platformControls, resetControl);
     dialog.addEventListener("close", () => settings.append(platformControls, resetControl));
@@ -288,6 +294,7 @@
     const renderNotionTags = () =>
     {
         const chips = byId("notionTagChips");
+        if (!chips) return;
         chips.replaceChildren();
         for (const tag of notionTags)
         {
@@ -306,11 +313,17 @@
     };
     window.KnowviaProviderTags = {
         // Save also includes text that has not yet been committed with Enter.
-        get: () => [...new Set([...notionTags, byId("notionTagInput").value.trim().toLowerCase().replace(/[\s\-_\.]/g, "")].filter(Boolean))],
+        get: () =>
+        {
+            const input = byId("notionTagInput");
+            const pending = input ? input.value.trim().toLowerCase().replace(/[\s\-_\.]/g, "") : "";
+            return [...new Set([...notionTags, pending].filter(Boolean))];
+        },
         restore: tags =>
         {
             notionTags = [...new Set(tags.filter(value => typeof value === "string").map(value => value.toLowerCase().replace(/[\s\-_\.]/g, "")).filter(Boolean))].slice(0,30);
-            byId("notionTagInput").value = "";
+            const input = byId("notionTagInput");
+            if (input) input.value = "";
             renderNotionTags();
         }
     };
@@ -351,13 +364,14 @@
     const refresh = () =>
     {
         window.KnowviaImages?.refresh(notionSelected);
+        window.KnozoP13?.refresh();
         byId("retryProjectsBtn").hidden = !ticktickSelected || ticktickAccess !== "error";
         byId("retryProjectsBtn").disabled = projectsPending;
         const count = Number(ticktickSelected) + Number(notionSelected);
         titleCount.textContent = `${byId("title").value.length}/500`;
         if (byId("statusBar").classList.contains("status-bar--info"))
         {
-            byId("statusText").textContent = count ? `${count} destination${count === 1 ? "" : "s"} selected` : "Knowvia collection only";
+            byId("statusText").textContent = count ? `${count} destination${count === 1 ? "" : "s"} selected` : "Knozo collection only";
         }
     };
     window.KnowviaV2 = { refresh, sync: refresh, reset: refresh };
@@ -388,19 +402,34 @@
         const rows = Object.fromEntries([...list.children].map(row => [row.dataset.provider, row]));
         const update = () =>
         {
-            for (const [index, provider] of preferences.order.entries())
+            // Hiding a provider also deselects it.
+            if (!preferences.visible.notion) notionSelected = false;
+            if (!preferences.visible.ticktick) ticktickSelected = false;
+
+            const visibleOrder = preferences.order.filter(
+                provider => preferences.visible[provider] === true
+            );
+
+            for (const provider of preferences.order)
             {
                 const row = rows[provider];
-                row.hidden = !preferences.visible[provider];
-                row.querySelector('[data-move="-1"]').disabled = index === 0;
-                row.querySelector('[data-move="1"]').disabled = index === preferences.order.length - 1;
+                const visible = preferences.visible[provider] === true;
+
+                row.hidden = !visible;
+
+                const index = visibleOrder.indexOf(provider);
+
+                row.querySelector('[data-move="-1"]').disabled = index <= 0;
+                row.querySelector('[data-move="1"]').disabled =
+                    index === -1 || index === visibleOrder.length - 1;
+
                 list.append(row);
             }
             byId("showNotionPlatform").checked = preferences.visible.notion;
             byId("showTicktickPlatform").checked = preferences.visible.ticktick;
             byId("visiblePlatformCount").textContent = `${Number(preferences.visible.notion) + Number(preferences.visible.ticktick)} of 2 visible`;
-            if (!preferences.visible.ticktick) ticktickSelected = false;
-            if (!preferences.visible.notion) notionSelected = false;
+
+
             renderDestinationSelection();
                 notionUI.setBlocked(authPending);
         };

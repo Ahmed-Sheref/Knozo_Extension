@@ -2,9 +2,7 @@
    popup.js — Knowvia Extension
    ========================================================================= */
 
-// const API_BASE = "https://lionfish-app-jxpvk.ondigitalocean.app/api/v1";
-const API_BASE = "http://localhost:3000/api/v1";
-const TELEGRAM_BOT_USERNAME = "Tick_review_bot";
+const API_BASE = globalThis.KNOZO_API_BASE;
 
 const STORAGE_KEYS =
 {
@@ -18,7 +16,7 @@ const STORAGE_KEYS =
 
     email: "ticktick_email",
     weeklyEmailToggle: "ticktick_weeklyEmailToggle",
-    telegramQuizToggle: "ticktick_telegramQuizToggle",
+
 
     authUI: "sk_auth_ui",
     theme: "ticktick_theme",
@@ -111,13 +109,13 @@ const el =
     currentEmailContainer: document.getElementById("currentEmailContainer"),
     currentEmailDisplay: document.getElementById("currentEmailDisplay"),
 
-    telegramQuizToggle: document.getElementById("telegramQuizToggle"),
-    telegramCommand: document.getElementById("telegramCommand"),
-    copyTelegramCommandBtn: document.getElementById("copyTelegramCommandBtn"),
-    openTelegramBotBtn: document.getElementById("openTelegramBotBtn"),
-    telegramOptions: document.getElementById("telegramOptions"),
-    telegramStatusPill: document.getElementById("telegramStatusPill"),
-    telegramStatusText: document.getElementById("telegramStatusText"),
+
+
+
+
+
+
+
 
     themeToggleBtn: document.getElementById("themeToggleBtn")
 };
@@ -138,8 +136,8 @@ let capturePending = false;
 let preferencesLoaded = false;
 let connectionsPending = false;
 let projectsPending = false;
+let projectsRetried = false;
 let emailPending = false;
-let quizPending = false;
 let notionSelectionPending = false;
 let projectsRefreshQueued = false;
 let lastKnownProjectId = "";
@@ -161,8 +159,16 @@ const syncUI = KnowviaSync.create({
     {
         const wasPending = providerSavePending;
         providerSavePending = pending;
-        if (wasPending && !pending && !savePending) delete el.saveArticleBtn.dataset.state;
+
         updateSaveAvailability();
+    },
+    onResult: complete => {
+        if (complete) {
+            el.saveArticleBtn.dataset.state = "success";
+            el.saveArticleBtn.dataset.committed = "true";
+            setSaveButtonLabel("Saved");
+            updateSaveAvailability();
+        }
     }
 });
 function renderDestinationSelection()
@@ -178,7 +184,7 @@ function renderDestinationSelection()
     el.connectTickTickFromSaveBtn.classList.toggle("selected", selected);
     el.connectTickTickFromSaveBtn.setAttribute("aria-pressed", String(selected));
     el.connectTickTickFromSaveBtn.setAttribute("aria-label", selected ? "Disable TickTick for this capture" : "Enable TickTick for this capture");
-    el.ticktickCaptureHint.textContent = ticktickAccess === "connected" ? selected ? "Connected · enabled" : "Connected · off"
+    el.ticktickCaptureHint.textContent = ticktickAccess === "connected" ? "Connected"
         : ticktickAccess === "checking" ? "Checking connection…" : ticktickAccess === "error" ? "Connection unavailable" : "Not connected";
     document.getElementById("notionSaveConfig").hidden = false;
     if (!selected) { hideProjectMenu(); hideTagSuggestions(); hideProjectCreatePanel(); }
@@ -219,23 +225,23 @@ const notionUI = KnowviaNotion.create({
 function setSaveButtonLabel(label)
 {
     if (el.saveButtonLabel.textContent !== label) el.saveButtonLabel.textContent = label;
-    el.saveArticleBtn?.querySelector(".save-icon use")?.setAttribute("href", label === "Capture saved" ? "#icon-check" : "#icon-download");
+    el.saveArticleBtn?.querySelector(".save-icon use")?.setAttribute("href", label === "Saved" ? "#icon-check" : "#icon-bookmark");
 }
 
 function defaultSaveLabel()
 {
-    if (ticktickSelected && (ticktickAccess !== "connected" || !el.projectSelect.value) || notionSelected && !notionUI.hasDestination())
-        return "Choose destinations";
-    return "Save capture";
+    if (ticktickSelected && ticktickAccess !== "connected" || notionSelected && !notionUI.hasDestination())
+        return "Save to Knozo";
+    return "Save to Knozo";
 }
 
 function updateSaveAvailability()
 {
     if (el.saveArticleBtn) el.saveArticleBtn.disabled = savePending || providerSavePending || capturePending || authPending || notionSelectionPending || (ticktickSelected && ticktickAccess === "checking") ||
-        (el.saveArticleBtn.dataset.committed === "true" && !el.title.value.trim() && !el.rawText.value.trim());
+        el.saveArticleBtn.dataset.state === "success";
     if (providerSavePending && !savePending)
     {
-        setSaveButtonLabel("Finishing save…");
+        setSaveButtonLabel("Saving…");
         el.saveArticleBtn.setAttribute("aria-busy", "true");
     }
     else if (!savePending)
@@ -319,7 +325,7 @@ async function loadNotionStatus()
 
 async function refreshConnections()
 {
-    if (connectionsPending || authPending || emailPending || quizPending) return;
+    if (connectionsPending || authPending || emailPending) return;
     connectionsPending = true;
     el.refreshConnectionsBtn.disabled = true;
     el.refreshConnectionsBtn.setAttribute("aria-busy", "true");
@@ -450,7 +456,7 @@ function setStatus(message, type = "info")
         primarySaving ? "" : normalizedMessage;
     if (el.statusTitle)
     {
-        const title = primarySaving ? "Saving capture" : type === "info" ? "Ready to save" : "";
+        const title = primarySaving ? "Saving page" : type === "info" ? "Ready to save" : "";
         if (el.statusTitle.textContent !== title) el.statusTitle.textContent = title;
         el.statusTitle.hidden = type !== "info" && !primarySaving;
     }
@@ -528,8 +534,12 @@ function resolveAuthState(stored = {})
 
 function setConnectedUI(isSignedIn, isTickTickConnected = false)
 {
+    const signOut = document.getElementById('signOutBtn');
+    signOut.hidden = !isSignedIn; signOut.disabled = !isSignedIn;
+    signOut.title = 'Sign out of extension sessions';
     document.documentElement.removeAttribute("data-booting");
     if (!isSignedIn) {
+        window.KnozoP13?.resetMetadata();
         notionUI.reset(); syncUI.reset();
         ticktickSelected = false; notionSelected = false; renderDestinationSelection();
     }
@@ -748,7 +758,7 @@ function restoreProjectSearchValue()
             : "";
 
     el.projectSearchInput.placeholder =
-        selectedProjectId ? "Search or choose a list…" : "Choose a TickTick list…";
+        selectedProjectId ? "Choose a list" : "Inbox (default)";
 
     el.projectSearchInput.removeAttribute(
         "title"
@@ -776,6 +786,11 @@ function hideProjectMenu(restoreValue = true)
     );
 
     el.projectPickerBtn.classList.remove("open");
+    if (el.projectSearchInput)
+    {
+        el.projectSearchInput.readOnly = true;
+        el.projectSearchInput.setAttribute("aria-readonly", "true");
+    }
 
     activeProjectSuggestionIndex = -1;
     el.projectSearchInput?.removeAttribute("aria-activedescendant");
@@ -939,6 +954,13 @@ function showProjectMenu(query = "")
         return;
     }
 
+    const wasOpen = el.projectMenu.style.display === "block";
+    if (el.projectSearchInput)
+    {
+        el.projectSearchInput.readOnly = false;
+        el.projectSearchInput.setAttribute("aria-readonly", "false");
+        if (!wasOpen) el.projectSearchInput.value = query;
+    }
     filterProjectOptions(query);
 
     el.projectMenu.style.display = "block";
@@ -975,7 +997,6 @@ function toggleProjectMenu()
     }
 
     hideTagSuggestions();
-    hideProjectCreatePanel(false);
 
     restoreProjectSearchValue();
 
@@ -995,13 +1016,24 @@ function handleProjectSearchInput()
 function handleProjectSearchFocus()
 {
     hideTagSuggestions();
-    hideProjectCreatePanel(false);
-
+    // Opening the list picker must not dismiss the independent create-list form.
     showProjectMenu("");
 }
 
 function handleProjectSearchKeyDown(event)
 {
+    if (event.key === "Tab")
+    {
+        hideProjectMenu();
+        return;
+    }
+    if (el.projectMenu?.style.display !== "block" &&
+        ["ArrowDown", "ArrowUp", "Enter", " "].includes(event.key))
+    {
+        event.preventDefault();
+        handleProjectSearchFocus();
+        return;
+    }
     const items =
         getVisibleProjectOptions();
 
@@ -1068,6 +1100,8 @@ function hideProjectCreatePanel(clearInput = true)
     if (el.projectCreatePanel)
     {
         el.projectCreatePanel.hidden = true;
+        el.projectField?.classList.remove("create-open");
+        el.projectCreatePanel.closest(".p13-dest-create-host")?.classList.remove("is-open");
     }
 
     if (clearInput && el.projectNameInput)
@@ -1083,11 +1117,13 @@ function showProjectCreatePanel()
     if (el.projectCreatePanel)
     {
         el.projectCreatePanel.hidden = false;
+        el.projectField?.classList.add("create-open");
+        el.projectCreatePanel.closest(".p13-dest-create-host")?.classList.add("is-open");
     }
 
     if (el.projectNameInput)
     {
-        el.projectNameInput.focus();
+        el.projectNameInput.focus({ preventScroll: true });
         el.projectNameInput.select();
     }
 }
@@ -1122,7 +1158,7 @@ function setSelectedProject(projectId, shouldSave = true)
     const destinationName =
         normalizedProjectId
             ? option.textContent || "Unnamed Project"
-            : "Choose a list";
+            : "Inbox (default)";
 
     if (el.projectPickerLabel)
     {
@@ -1138,7 +1174,7 @@ function setSelectedProject(projectId, shouldSave = true)
                 : "";
 
         el.projectSearchInput.placeholder =
-            normalizedProjectId ? "Search or choose a list…" : "Choose a TickTick list…";
+            normalizedProjectId ? "Choose a list" : "Choose a TickTick list…";
 
         el.projectSearchInput.removeAttribute(
             "title"
@@ -1189,7 +1225,7 @@ function createInboxOption()
         document.createElement("option");
 
     option.value = "";
-    option.textContent = "Choose a list";
+    option.textContent = "Inbox (default)";
 
     el.projectSelect.appendChild(option);
 
@@ -1199,8 +1235,6 @@ function createInboxOption()
     button.type = "button";
     button.className = "picker-option";
     button.dataset.projectId = "";
-    button.disabled = true;
-    button.setAttribute("aria-disabled", "true");
     button.setAttribute("role", "option");
     button.tabIndex = -1;
 
@@ -1217,7 +1251,7 @@ function createInboxOption()
         document.createElement("span");
 
     name.className = "picker-option-name";
-    name.textContent = "Choose a list";
+    name.textContent = "Inbox (default)";
 
     const check =
         document.createElement("span");
@@ -1527,6 +1561,7 @@ async function loadTickTickProjects()
 {
     if (projectsPending) { projectsRefreshQueued = true; return; }
     projectsPending = true;
+    projectsRetried = false;
     renderTickTickState("checking");
     setProjectPickerDisabled(true);
     try
@@ -1545,6 +1580,25 @@ async function loadTickTickProjects()
         // No TickTick status route exists. A successful list request verifies access;
         // a network/server failure leaves status unknown, never optimistically connected.
         const disconnected = error.status === 401 && /TickTick account is not connected/i.test(error.message);
+        if (!disconnected && !projectsRetried)
+        {
+            // One silent automatic retry absorbs cold starts and API hiccups
+            // instead of flashing an error that resolves itself seconds later.
+            projectsRetried = true;
+            renderTickTickState("checking");
+            try
+            {
+                const retryResult = await apiFetch("/content/projects", { method: "GET", cache: "no-store" });
+                if (retryResult?.status === "success" && Array.isArray(retryResult.data))
+                {
+                    renderProjects(retryResult.data, lastKnownProjectId);
+                    await storageSet({ [STORAGE_KEYS.projects]: retryResult.data });
+                    renderTickTickState("connected");
+                    return;
+                }
+            }
+            catch (retryError) { /* fall through to the visible error state */ }
+        }
         setProjectPickerDisabled(true);
         renderTickTickState(disconnected ? "disconnected" : "error", disconnected ? undefined : error.message);
     }
@@ -2110,7 +2164,7 @@ function getTagsForSave()
 }
 
 
-// ─── Telegram ────────────────────────────────────────────────────────────────
+// ─── Account ────────────────────────────────────────────────────────────────
 
 function truncateMiddle(value, visibleStart = 9, visibleEnd = 4)
 {
@@ -2161,49 +2215,9 @@ function getFullUserId()
     );
 }
 
-function fillTelegramCommand(userId)
-{
-    if (!el.telegramCommand)
-    {
-        return;
-    }
 
-    const fullCommand =
-        userId
-            ? `/start ${userId}`
-            : "/start";
 
-    const visibleCommand =
-        userId
-            ? `/start ${truncateMiddle(userId)}`
-            : "/start";
 
-    el.telegramCommand.dataset.fullValue =
-        fullCommand;
-
-    el.telegramCommand.textContent =
-        visibleCommand;
-
-    el.telegramCommand.removeAttribute(
-        "title"
-    );
-}
-
-function openTelegramBot()
-{
-    const userId =
-        getFullUserId();
-
-    const url =
-        userId
-            ? `https://t.me/${TELEGRAM_BOT_USERNAME}?start=${userId}`
-            : `https://t.me/${TELEGRAM_BOT_USERNAME}`;
-
-    chrome.tabs.create(
-    {
-        url
-    });
-}
 
 
 // ─── Clipboard ───────────────────────────────────────────────────────────────
@@ -2289,18 +2303,7 @@ async function copyUserId(event)
     );
 }
 
-async function copyTelegramCommand(event)
-{
-    const fullCommand =
-        el.telegramCommand?.dataset?.fullValue?.trim()
-        || el.telegramCommand?.textContent?.trim()
-        || "";
 
-    await copyToClipboardWithFeedback(
-        fullCommand,
-        event.target || el.copyTelegramCommandBtn
-    );
-}
 
 
 // ─── Email UI ────────────────────────────────────────────────────────────────
@@ -2420,6 +2423,7 @@ function connectTickTick()
 
 async function saveArticle()
 {
+    document.getElementById("summary-limit-notice").hidden = true;
     if (savePending || providerSavePending || capturePending || authPending || notionSelectionPending || document.querySelector("dialog[open]") || (ticktickSelected && ticktickAccess === "checking")) return;
     if (!KnowviaSource.validate()) return;
     savePending = true;
@@ -2430,16 +2434,11 @@ async function saveArticle()
     try
     {
         const saveIdentity = await storageGet([STORAGE_KEYS.userId, STORAGE_KEYS.token, STORAGE_KEYS.legacyUserId, STORAGE_KEYS.legacyToken]);
-        if (ticktickSelected && ticktickAccess !== "connected") throw Object.assign(new Error("Connect TickTick or switch it off to save to Knowvia only."), { providerValidation: "project" });
-        if (ticktickSelected && !el.projectSelect.value)
-        {
-            el.projectSearchInput.focus();
-            showProjectMenu("");
-            throw Object.assign(new Error("Choose a TickTick list, or switch TickTick off."), { providerValidation: "project" });
-        }
+        if (ticktickSelected && ticktickAccess !== "connected") throw Object.assign(new Error("Connect TickTick or switch it off to save to Knozo only."), { providerValidation: "project" });
         if (notionSelected && !notionUI.hasDestination()) throw Object.assign(new Error("Choose a Notion destination, or switch Notion off."), { providerValidation: "notion" });
         const payload = {
             title: el.title.value.trim(),
+            updateExisting: !window.KnozoP13?.consumeSaveAgain(),
             url: el.url.value.trim(),
             rawText: el.rawText.value.trim(),
             destinations:
@@ -2447,7 +2446,7 @@ async function saveArticle()
                 ticktick: ticktickSelected ?
                 {
                     enabled: true,
-                    projectId: el.projectSelect.value || lastKnownProjectId || null
+                    projectId: el.projectSelect.value || null
                 } :
                 {
                     enabled: false
@@ -2471,8 +2470,8 @@ async function saveArticle()
                 }
             } :
             {}),
-            ...(notionSelected ? { notionOptions: { tags: window.KnowviaProviderTags.get() } } : {}),
-            user_input: "",
+            ...(notionSelected ? { notionOptions: { tags: getTagsForSave() } } : {}),
+            user_input: getTagsForSave().map(tag => `#${tag}`).join(" "),
             use_summaryAi: false,
             use_tagsAi: false,
             use_quiz: false,
@@ -2486,6 +2485,7 @@ async function saveArticle()
             if (!payload[key] || payload[key].length > limit)
             {
                 el[key].setAttribute("aria-invalid", "true");
+                el[key].dispatchEvent(new Event("p13-edit"));
                 el[key].focus();
                 const message = !payload[key] ? `${label} is required.` : `${label} must be at most ${limit.toLocaleString()} characters.`;
                 const error = document.getElementById(`${key}Error`);
@@ -2505,8 +2505,10 @@ async function saveArticle()
         });
         hideTagSuggestions();
         hideProjectMenu();
-        setStatus("Saving to Knowvia…", "loading");
+        setStatus("Saving to Knozo…", "loading");
         syncUI.previous();
+        const landingNames = { notion: document.getElementById("notionSaveDestinationName").textContent, ticktick: getSelectedProjectName() };
+        window.KnozoP13?.startSave(payload.destinations);
         window.KnowviaV2?.reset();
         const verifyIdentity = async () =>
         {
@@ -2522,7 +2524,7 @@ async function saveArticle()
         const images = await window.KnowviaImages.prepare({ request: apiFetch, identity: JSON.stringify(saveIdentity), verifyIdentity, notion: notionSelected });
         if (images) payload.images = images;
         setSaveButtonLabel("Saving…");
-        setStatus("Saving to Knowvia…", "loading");
+        setStatus("Saving to Knozo…", "loading");
         await verifyIdentity();
         const result = await apiFetch("/content",
         {
@@ -2535,22 +2537,34 @@ async function saveArticle()
         if (result?.status !== "success" || !/^[a-f0-9]{24}$/i.test(String(result.data?.content?._id || "")))
             throw new Error("The save could not be confirmed. Check your content before retrying.");
         saved = true;
-        providerSavePending = Boolean(payload.destinations.ticktick?.enabled || payload.destinations.notion?.enabled);
+        const effectiveDestinations = result.data.content.destinations || payload.destinations;
+        const preservedProviders = Array.isArray(result.data.preservedProviders) ? result.data.preservedProviders : [];
+        const receiptLandingNames = { ...landingNames };
+        for (const provider of preservedProviders) receiptLandingNames[provider] = "Kept";
+        providerSavePending = Boolean(effectiveDestinations.ticktick?.enabled || effectiveDestinations.notion?.enabled);
         button.dataset.committed = "true";
-        setSaveButtonLabel("Capture saved");
-        button.dataset.state = "success";
-        setStatus("Saved to Knowvia.", "success");
-        // The receipt owns provider progress; persistence still returns independently.
-        void syncUI.saved(String(result.data.content._id), payload.destinations, result.data.syncStatus).catch(() => {});
+        if (!providerSavePending) { setSaveButtonLabel("Saved"); button.dataset.state = "success"; }
+        const preservedMessage = "Updated in Knozo.";
+        setStatus(result.data.updatedExisting ? preservedMessage : "Saved to Knozo.", "success");
+        if (result.data.summaryLimitReached) {
+            const message = document.getElementById("summary-limit-notice");
+            message.querySelector("span").textContent = result.data.message || "Saved. Summary limit reached. View Pro for more.";
+            message.hidden = false;
+        }
+        window.dispatchEvent(new Event("knozo:plan-refresh"));
+        window.KnozoP13?.showSaved({ id: String(result.data.content._id), updatedAt: new Date().toISOString() }, true);
+        // Use the server's effective persisted intent, not the current switches, for the receipt.
+        await syncUI.saved(String(result.data.content._id), effectiveDestinations, result.data.syncStatus, receiptLandingNames,
+            { providerCopiesUnchanged: result.data.providerCopiesUnchanged === true, preservedProviders }).catch(() =>
+        {
+            providerSavePending = false;
+            setStatus(
+                "Saved to Knozo. Provider sync status could not be checked.",
+                "info"
+            );
+            updateSaveAvailability();
+        });
         void storageSet({ knowvia_capture_draft: null }).catch(() => {});
-        el.title.value = "";
-        el.url.value = "";
-        el.rawText.value = "";
-        selectedTags = [];
-        window.KnowviaProviderTags.restore([]);
-        renderSelectedTags();
-        el.tagInput.value = "";
-        updateCaptureFields();
         window.KnowviaImages.reset();
         document.getElementById("draftStorageError").hidden = true;
         void loadTags();
@@ -2571,6 +2585,7 @@ async function saveArticle()
     finally
     {
         savePending = false;
+        window.KnozoP13?.finishSave();
         controls.forEach((control, index) =>
         {
             control.disabled = previouslyDisabled[index];
@@ -2578,14 +2593,7 @@ async function saveArticle()
         updateSaveAvailability();
         notionUI.setBlocked(authPending);
         if (!providerSavePending) button.removeAttribute("aria-busy");
-        if (saved) setTimeout(() =>
-        {
-            if (!savePending && !providerSavePending)
-            {
-                delete button.dataset.state;
-                setSaveButtonLabel(defaultSaveLabel());
-            }
-        }, 2000);
+
     }
 }
 
@@ -2604,6 +2612,7 @@ async function refreshPageData()
         el.url.value = url || "";
         el.rawText.value = text || "";
         updateCaptureFields();
+        window.KnozoP13?.loadMetadata();
         setStatus("Ready to save", "info");
         setCaptureRecovery(text ? "" : "Add a title and description to save a note.");
     };
@@ -2613,6 +2622,7 @@ async function refreshPageData()
         const sourceId = /^\d+$/.test(requestedTab || "") ? Number(requestedTab) : null;
         const tabs = sourceId !== null ? [await chrome.tabs.get(sourceId)] : await chrome.tabs.query({ active: true, currentWindow: true });
         const currentTab = tabs[0];
+        window.KnozoP13?.setSourceTab(currentTab?.id);
         const stored = await storageGet([STORAGE_KEYS.contextData]);
         const cached = stored[STORAGE_KEYS.contextData];
         // Preserve the existing capture order: cached selection, clipboard, page.
@@ -2664,19 +2674,17 @@ async function refreshPageData()
 
 async function loadUserPreferences()
 {
-    if (emailPending || quizPending) return;
+    if (emailPending) return;
     preferencesLoaded = false;
     el.preferencesStatus.hidden = true;
     el.weeklyEmailToggle.disabled = true;
-    el.telegramQuizToggle.disabled = true;
     el.saveEmailSettingsBtn.disabled = true;
     try
     {
         const stored = await storageGet(
         [
             STORAGE_KEYS.email,
-            STORAGE_KEYS.weeklyEmailToggle,
-            STORAGE_KEYS.telegramQuizToggle
+            STORAGE_KEYS.weeklyEmailToggle
         ]);
 
         if (stored[STORAGE_KEYS.email])
@@ -2685,15 +2693,6 @@ async function loadUserPreferences()
                 stored[STORAGE_KEYS.email],
                 stored[STORAGE_KEYS.weeklyEmailToggle]
             );
-        }
-
-        if (
-            stored[STORAGE_KEYS.telegramQuizToggle] !== undefined &&
-            el.telegramQuizToggle
-        )
-        {
-            el.telegramQuizToggle.checked =
-                stored[STORAGE_KEYS.telegramQuizToggle];
         }
 
         const result = await apiFetch(
@@ -2715,8 +2714,7 @@ async function loadUserPreferences()
         {
             email,
             weeklyEmailEnabled,
-            receiveTelegramQuiz,
-            telegramConnected
+
         } = result.data;
 
         if (email)
@@ -2757,52 +2755,6 @@ async function loadUserPreferences()
             ]);
         }
 
-        if (el.telegramQuizToggle)
-        {
-            el.telegramQuizToggle.checked =
-                Boolean(receiveTelegramQuiz);
-
-            await storageSet(
-            {
-                [STORAGE_KEYS.telegramQuizToggle]:
-                    Boolean(receiveTelegramQuiz)
-            });
-        }
-
-        if (
-            el.telegramStatusPill &&
-            el.telegramStatusText
-        )
-        {
-            if (telegramConnected)
-            {
-                el.telegramStatusPill.className =
-                    "status-pill status-pill--success";
-
-                el.telegramStatusText.textContent =
-                    "Connected";
-
-                if (el.telegramOptions)
-                {
-                    el.telegramOptions.style.display =
-                        "none";
-                }
-            }
-            else
-            {
-                el.telegramStatusPill.className =
-                    "status-pill status-pill--danger";
-
-                el.telegramStatusText.textContent =
-                    "Not Connected";
-
-                if (el.telegramOptions)
-                {
-                    el.telegramOptions.style.display =
-                        "block";
-                }
-            }
-        }
         for (const id of ["googleAuthFeedback"])
         {
             const feedback = document.getElementById(id);
@@ -2812,7 +2764,6 @@ async function loadUserPreferences()
         el.googleStatus.textContent = "Signed in";
         el.googleStatus.className = "status-pill status-pill--success";
         el.weeklyEmailToggle.disabled = false;
-        el.telegramQuizToggle.disabled = false;
         el.saveEmailSettingsBtn.disabled = false;
     }
     catch (error)
@@ -2824,8 +2775,8 @@ async function loadUserPreferences()
         }
         el.preferencesStatus.hidden = false;
         el.preferencesStatus.textContent = error.status === 401 ? "Your session expired. Sign in again." : "Could not load account details. Use Refresh to retry.";
-        el.telegramStatusText.textContent = "Unavailable";
-        el.telegramStatusPill.className = "status-pill status-pill--warning";
+
+
     }
 }
 
@@ -2949,62 +2900,7 @@ async function saveEmailSettings()
 
 // ─── Quiz Preferences ────────────────────────────────────────────────────────
 
-async function saveQuizPreference()
-{
-    if (!preferencesLoaded || quizPending) return;
-    quizPending = true;
-    el.telegramQuizToggle.disabled = true;
-    try
-    {
-        const isEnabled =
-            Boolean(
-                el.telegramQuizToggle?.checked
-            );
 
-        setStatus(
-            "Saving quiz preferences...",
-            "info"
-        );
-
-        await apiFetch(
-            "/User/quiz-preferences",
-            {
-                method: "POST",
-
-                body: JSON.stringify(
-                {
-                    receiveTelegramQuiz:
-                        isEnabled
-                })
-            }
-        );
-
-        await storageSet(
-        {
-            [STORAGE_KEYS.telegramQuizToggle]:
-                isEnabled
-        });
-
-        setStatus(
-            "Quiz preferences saved.",
-            "success"
-        );
-    }
-    catch (error)
-    {
-        setStatus(
-            error.message,
-            "danger"
-        );
-
-        if (el.telegramQuizToggle)
-        {
-            el.telegramQuizToggle.checked =
-                !el.telegramQuizToggle.checked;
-        }
-    }
-    finally { quizPending = false; el.telegramQuizToggle.disabled = false; }
-}
 
 
 // ─── Events ──────────────────────────────────────────────────────────────────
@@ -3061,7 +2957,26 @@ function bindEvents()
             hideProjectMenu();
         }
     });
-    el.closePopupBtn.addEventListener("click", () => window.close());
+    el.closePopupBtn.addEventListener("click", async () =>
+    {
+        // The Options entry point opens this same settings view in a normal tab.
+        // Close that tab explicitly; window.close() is not allowed for browser-opened tabs.
+        if (new URLSearchParams(location.search).has("settings") && chrome.tabs?.getCurrent && chrome.tabs?.remove)
+        {
+            const current = await chrome.tabs.getCurrent().catch(() => null);
+            if (Number.isInteger(current?.id))
+            {
+                await chrome.tabs.remove(current.id);
+                return;
+            }
+        }
+        if (chrome.sidePanel?.close)
+        {
+            const win = await chrome.windows.getCurrent();
+            await chrome.sidePanel.close({ windowId: win.id }).catch(() => window.close());
+        }
+        else window.close();
+    });
     document.addEventListener("keydown", event => {
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s")
         {
@@ -3070,9 +2985,18 @@ function bindEvents()
             if (!event.repeat && !el.saveArticleBtn.disabled) void saveArticle();
         }
     });
-    if (/Mac/.test(navigator.platform || "")) document.getElementById("saveShortcut").textContent = "⌘ S";
+
     el.connectNotionBtn.addEventListener("click", () => startConnection("Notion", "startNotionAuth"));
     el.reauthGoogleBtn.addEventListener("click", connectGoogle);
+    document.getElementById('signOutBtn').addEventListener('click', async event => {
+        if (authPending || connectionsPending) return;
+        const button = event.currentTarget; button.disabled = true;
+        try {
+            await apiFetch('/User/logout', { method: 'POST' });
+            await storageRemove(Object.values(STORAGE_KEYS).filter(key => key !== STORAGE_KEYS.theme));
+            setConnectedUI(false);
+        } catch { button.disabled = false; setStatus('Sign out could not be confirmed. Try again.', 'error'); }
+    });
     el.refreshConnectionsBtn.addEventListener("click", refreshConnections);
     for (const input of [el.title, el.url, el.rawText]) input.addEventListener("input", () => updateCaptureFields());
     el.email.addEventListener("input", () => el.email.removeAttribute("aria-invalid"));
@@ -3156,9 +3080,16 @@ function bindEvents()
             {
                 el.projectSearchInput?.focus();
             }
+            if (el.projectMenu?.style.display !== "block") handleProjectSearchFocus();
         }
     );
 
+    // The closed picker displays a choice; the open menu allows list search.
+    if (el.projectSearchInput)
+    {
+        el.projectSearchInput.readOnly = true;
+        el.projectSearchInput.setAttribute("aria-readonly", "true");
+    }
     el.projectSearchInput?.addEventListener(
         "input",
         handleProjectSearchInput
@@ -3444,21 +3375,6 @@ function bindEvents()
         saveEmailSettings
     );
 
-    el.copyTelegramCommandBtn?.addEventListener(
-        "click",
-        copyTelegramCommand
-    );
-
-    el.openTelegramBotBtn?.addEventListener(
-        "click",
-        openTelegramBot
-    );
-
-    el.telegramQuizToggle?.addEventListener(
-        "change",
-        saveQuizPreference
-    );
-
     el.themeToggleBtn?.addEventListener(
         "click",
         toggleTheme
@@ -3506,12 +3422,11 @@ async function bootstrap()
     }
 
     bindEvents();
-    switchTab("save");
+    switchTab(new URLSearchParams(location.search).has("settings") ? "settings" : "save");
     setConnectedUI(
         isSignedIn,
         isTickTickConnected
     );
-    fillTelegramCommand(userId || "");
     setStatus(
         isSignedIn
             ? "Loading..."
@@ -3548,16 +3463,23 @@ async function bootstrap()
         ];
 
         await Promise.allSettled(initialTasks);
-        const draftStore = await storageGet(["knowvia_capture_draft"]);
-        const draft = draftStore.knowvia_capture_draft;
-        if (draft?.userId === userId && typeof draft.title === "string" && typeof draft.rawText === "string" && (draft.title.trim() || draft.rawText.trim())) {
-            el.title.value = draft.title.slice(0, 500); el.url.value = typeof draft.url === "string" ? draft.url : ""; el.rawText.value = draft.rawText.slice(0, 100000);
-            selectedTags = Array.isArray(draft.ticktickTags) ? draft.ticktickTags.filter(tag => typeof tag === "string").slice(0,30) : [];
-            renderSelectedTags();
-            window.KnowviaProviderTags.restore(draft.notionTags || []);
-            el.useSummaryAi.checked = Boolean(draft.useAiSummary);
-            el.useTagsAi.checked = Boolean(draft.useAiTags);
-            updateCaptureFields();
+        try
+        {
+            const draftStore = await storageGet(["knowvia_capture_draft"]);
+            const draft = draftStore.knowvia_capture_draft;
+            if (draft?.userId === userId && typeof draft.title === "string" && typeof draft.rawText === "string" && (draft.title.trim() || draft.rawText.trim())) {
+                el.title.value = draft.title.slice(0, 500); el.url.value = typeof draft.url === "string" ? draft.url : ""; el.rawText.value = draft.rawText.slice(0, 100000);
+                selectedTags = Array.isArray(draft.ticktickTags) ? draft.ticktickTags.filter(tag => typeof tag === "string").slice(0,30) : [];
+                renderSelectedTags();
+                window.KnowviaProviderTags.restore(draft.notionTags || []);
+                el.useSummaryAi.checked = Boolean(draft.useAiSummary);
+                el.useTagsAi.checked = Boolean(draft.useAiTags);
+                updateCaptureFields();
+            }
+        }
+        catch (draftError)
+        {
+            console.warn("[KNOZO] Draft restore skipped:", draftError?.message || draftError);
         }
 
         if (el.statusText?.textContent === "Loading...") setStatus("Ready", "success");
@@ -3575,11 +3497,13 @@ chrome.storage.onChanged.addListener((changes, areaName) =>
 
     if (changes[STORAGE_KEYS.authUI]) renderAuthUI(changes[STORAGE_KEYS.authUI].newValue);
 
-    if (changes[STORAGE_KEYS.authUI]?.newValue?.provider === "Notion" &&
-        changes[STORAGE_KEYS.authUI].newValue.status === "success")
-    {
-        void loadNotionStatus();
-    }
+    const notionAuthFinished =
+        changes[STORAGE_KEYS.authUI]?.newValue?.provider === "Notion" &&
+        ["success", "error"].includes(
+            changes[STORAGE_KEYS.authUI].newValue.status
+        );
+
+    if (notionAuthFinished) void loadNotionStatus();
 
     const linkedTickTick = changes[STORAGE_KEYS.authUI]?.newValue?.provider === "TickTick" &&
         changes[STORAGE_KEYS.authUI].newValue.status === "success";
@@ -3615,6 +3539,7 @@ chrome.storage.onChanged.addListener((changes, areaName) =>
         } = resolveAuthState(stored);
 
         if (draftOwnerId && draftOwnerId !== userId) {
+            window.KnozoP13?.resetMetadata();
             ticktickSelected = false; notionSelected = false;
             syncUI.reset(); window.KnowviaImages.reset(); notionUI.reset(); selectedTags = []; window.KnowviaProviderTags.restore([]); renderSelectedTags();
         }
@@ -3630,7 +3555,6 @@ chrome.storage.onChanged.addListener((changes, areaName) =>
         }
 
         if (el.appView.style.display === "none") switchTab("save");
-        fillTelegramCommand(userId);
         setUserIdDisplay(userId);
 
         const refreshTasks =
@@ -3665,7 +3589,7 @@ function fitPopupHeight()
     if (window.innerHeight >= 320)
     {
         document.documentElement.style.setProperty(
-            "--popup-height", `${Math.min(600, window.innerHeight)}px`
+            "--popup-height", `${window.innerHeight}px`
         );
     }
 }
