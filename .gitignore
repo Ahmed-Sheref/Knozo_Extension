@@ -10,3 +10,28 @@ coverage/
 .tmp/
 
 !.env.example
+
+# BEGIN KNOZO LOCAL-ONLY ARTIFACTS
+
+# Generated project snapshots
+/repomix-output*.xml
+
+# Local audit and development backups
+/.knozo-final-audit-backup/
+/.knozo-round11-backup/
+*.bak
+
+# Temporary development scripts
+/apply-knozo-final-audit.mjs
+/apply-knozo-fixes.mjs
+/apply-knozo-phase4.mjs
+/apply-knozo-round11.mjs
+/check-groq.mjs
+/fix-knozo-extension-auth-tests.mjs
+/knozo-fixes.mjs
+
+# Local patch files
+/knozo-dashboard-fixes-verified.patch
+/knozo-dashboard-fixes.patch
+
+# END KNOZO LOCAL-ONLY ARTIFACTS
