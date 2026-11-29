@@ -1,18 +1,8 @@
-import cron from "node-cron";
-import weeklyEmailService from "../services/weeklyEmailService.js";
+import weeklyEmailService from '../services/weeklyEmailService.js';
+import { startPeriodicWorker } from './periodicWorker.js';
 
-export const startWeeklyEmailCron = () =>
+export const startWeeklyEmailCron = () => startPeriodicWorker(async () =>
 {
-    cron.schedule("0 0 * * 0", async () =>
-    {
-        try
-        {
-            await weeklyEmailService.sendWeeklyEmails();
-        }
-        catch (error)
-        {
-            console.error("[EMAIL] Weekly email job failed:", error.message);
-        }
-    });
-    console.log("[EMAIL] Weekly email cron started.");
-};
+    await weeklyEmailService.recoverAccepted();
+    await weeklyEmailService.sendWeeklyEmails();
+}, 60000, () => console.error('[EMAIL] Weekly email job unavailable'));
