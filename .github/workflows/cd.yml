@@ -1,24 +1,350 @@
-name: CD Smoke Test
+
+name: Knozo Production CD
 
 on:
-  push:
-    branches:
-      - master
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: "Choose preflight or production deployment"
+        required: true
+        type: choice
+        options:
+          - preflight
+          - deploy
+        default: preflight
+
+      confirm_production:
+        description: "Confirm actual production deployment"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: knozo-production
+  cancel-in-progress: false
 
 jobs:
-  deploy-test:
-    runs-on: ubuntu-latest
+  deploy:
+    name: Knozo Release Pipeline
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
 
     steps:
-      - name: Deploy to Azure VM
-        uses: appleboy/ssh-action@v1.0.3
+      - name: Validate deployment request
+        env:
+          OPERATION: ${{ inputs.operation }}
+          CONFIRM: ${{ inputs.confirm_production }}
+        run: |
+          set -euo pipefail
+
+          if [[ "$GITHUB_REF" != "refs/heads/master" ]]; then
+            echo "::error::Production deployment requires master."
+            exit 1
+          fi
+
+          if [[ "$OPERATION" == "deploy" && "$CONFIRM" != "true" ]]; then
+            echo "::error::Explicit production confirmation required."
+            exit 1
+          fi
+
+      - name: Validate SSH fingerprint configuration
+        env:
+          FINGERPRINT: ${{ secrets.AZURE_VM_HOST_FINGERPRINT }}
+        run: |
+          set -euo pipefail
+
+          if [[ ! "$FINGERPRINT" =~ ^SHA256:[A-Za-z0-9+/=]+$ ]]; then
+            echo "::error::Missing or invalid Azure host fingerprint."
+            exit 1
+          fi
+
+      - name: Production server preflight
+        uses: appleboy/ssh-action@v1.2.4
+        env:
+          EXPECTED_USER: ${{ secrets.AZURE_VM_USER }}
         with:
           host: ${{ secrets.AZURE_VM_HOST }}
           username: ${{ secrets.AZURE_VM_USER }}
           key: ${{ secrets.AZURE_VM_SSH_KEY }}
+          fingerprint: ${{ secrets.AZURE_VM_HOST_FINGERPRINT }}
+          command_timeout: 2m
+          envs: EXPECTED_USER
           script: |
-            cd ~/TickTick_Extension
-            git pull origin master
-            npm ci
-            pm2 restart ticktick-api
-            pm2 list
+            set -Eeuo pipefail
+
+            test "$(id -un)" = "$EXPECTED_USER"
+            test -d /srv/knozo/releases
+            test -w /srv/knozo/releases
+            test -L /srv/knozo/current
+            test -d "$(readlink -f /srv/knozo/current)"
+
+            test -x /opt/node-v24.22.3-linux-x64/bin/node
+            test -x /opt/node-v24.22.3-linux-x64/bin/npm
+
+            sudo -n true
+            sudo -n systemctl is-active --quiet knozo
+
+            curl --fail --silent --show-error \
+              http://127.0.0.1:3000/health/ready
+
+            echo "KNOZO_PREFLIGHT_PASSED"
+
+      - name: Checkout repository
+        if: inputs.operation == 'deploy'
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 24
+        if: inputs.operation == 'deploy'
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Install dependencies
+        if: inputs.operation == 'deploy'
+        run: npm ci
+
+      - name: Install isolated MongoDB
+        if: inputs.operation == 'deploy'
+        run: |
+          curl -fsSL https://pgp.mongodb.com/server-8.0.asc \
+            | sudo gpg --dearmor -o /usr/share/keyrings/mongodb-server-8.0.gpg
+
+          echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/mongodb-server-8.0.gpg] https://repo.mongodb.org/apt/ubuntu noble/mongodb-org/8.0 multiverse' \
+            | sudo tee /etc/apt/sources.list.d/mongodb-org-8.0.list
+
+          sudo apt-get update -qq
+          sudo apt-get install -y mongodb-org-server
+
+      - name: Validate application syntax
+        if: inputs.operation == 'deploy'
+        run: |
+          node --check Server.js
+          node --check index.js
+
+      - name: Run backend tests
+        if: inputs.operation == 'deploy'
+        run: npm test
+
+      - name: Run MongoDB integration tests
+        if: inputs.operation == 'deploy'
+        run: npm run test:mongo
+
+      - name: Check backend formatting
+        if: inputs.operation == 'deploy'
+        run: npm run format:backend:check
+
+      - name: Install Chromium
+        if: inputs.operation == 'deploy'
+        run: npx playwright install --with-deps chromium
+
+      - name: Verify web and billing interfaces
+        if: inputs.operation == 'deploy'
+        run: |
+          node scripts/verify-web-library.mjs
+          node scripts/verify-polar-billing.mjs
+
+      - name: Audit production dependencies
+        if: inputs.operation == 'deploy'
+        run: npm audit --omit=dev
+
+      - name: Build production release
+        if: inputs.operation == 'deploy'
+        id: build
+        run: |
+          set -euo pipefail
+
+          mkdir -p .tmp
+
+          RELEASE_DIR="$(node scripts/build-release.mjs production)"
+
+          node scripts/verify-release-secrets.mjs "$RELEASE_DIR"
+
+          echo "release_dir=$RELEASE_DIR" >> "$GITHUB_OUTPUT"
+
+      - name: Package release
+        if: inputs.operation == 'deploy'
+        id: package
+        env:
+          RELEASE_DIR: ${{ steps.build.outputs.release_dir }}
+        run: |
+          set -euo pipefail
+
+          ARCHIVE_NAME="knozo-${GITHUB_SHA}.tar.gz"
+          ARCHIVE_PATH=".tmp/${ARCHIVE_NAME}"
+          RELEASE_ID="${GITHUB_SHA:0:12}-${GITHUB_RUN_NUMBER}"
+
+          tar -czf "$ARCHIVE_PATH" -C "$RELEASE_DIR" .
+
+          echo "archive_path=$ARCHIVE_PATH" >> "$GITHUB_OUTPUT"
+          echo "archive_name=$ARCHIVE_NAME" >> "$GITHUB_OUTPUT"
+          echo "release_id=$RELEASE_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Upload release to Azure
+        if: inputs.operation == 'deploy'
+        uses: appleboy/scp-action@v1
+        with:
+          host: ${{ secrets.AZURE_VM_HOST }}
+          username: ${{ secrets.AZURE_VM_USER }}
+          key: ${{ secrets.AZURE_VM_SSH_KEY }}
+          fingerprint: ${{ secrets.AZURE_VM_HOST_FINGERPRINT }}
+          source: ${{ steps.package.outputs.archive_path }}
+          target: /home/azureuser/
+          timeout: 30s
+          command_timeout: 10m
+
+      - name: Deploy with automatic rollback
+        if: inputs.operation == 'deploy'
+        uses: appleboy/ssh-action@v1.2.4
+        env:
+          RELEASE_ID: ${{ steps.package.outputs.release_id }}
+          ARCHIVE_NAME: ${{ steps.package.outputs.archive_name }}
+          EXPECTED_USER: ${{ secrets.AZURE_VM_USER }}
+        with:
+          host: ${{ secrets.AZURE_VM_HOST }}
+          username: ${{ secrets.AZURE_VM_USER }}
+          key: ${{ secrets.AZURE_VM_SSH_KEY }}
+          fingerprint: ${{ secrets.AZURE_VM_HOST_FINGERPRINT }}
+          command_timeout: 15m
+          envs: RELEASE_ID,ARCHIVE_NAME,EXPECTED_USER
+          script: |
+            set -Eeuo pipefail
+
+            [[ "$(id -un)" == "$EXPECTED_USER" ]]
+            [[ "$RELEASE_ID" =~ ^[a-f0-9]{12}-[0-9]+$ ]]
+            [[ "$ARCHIVE_NAME" =~ ^knozo-[a-f0-9]{40}\.tar\.gz$ ]]
+
+            RELEASE_DIR="/srv/knozo/releases/$RELEASE_ID"
+            ARCHIVE="$HOME/$ARCHIVE_NAME"
+            CURRENT="/srv/knozo/current"
+
+            test -f "$ARCHIVE"
+            test ! -e "$RELEASE_DIR"
+
+            mkdir "$RELEASE_DIR"
+
+            tar --no-same-owner --no-same-permissions \
+              -xzf "$ARCHIVE" -C "$RELEASE_DIR"
+
+            # Verify the release manifest and every file hash.
+            /opt/node-v24.22.3-linux-x64/bin/node \
+              --input-type=module - "$RELEASE_DIR" <<'NODE'
+            import { readFile, lstat } from 'node:fs/promises';
+            import { resolve, join, sep, isAbsolute } from 'node:path';
+            import { createHash } from 'node:crypto';
+
+            const root = resolve(process.argv[2]);
+            const manifest = JSON.parse(
+              await readFile(join(root, 'artifact-manifest.json'), 'utf8')
+            );
+
+            if (manifest.mode !== 'production' ||
+                !Array.isArray(manifest.files)) {
+              throw new Error('Invalid production manifest');
+            }
+
+            for (const entry of manifest.files) {
+              if (
+                typeof entry.file !== 'string' ||
+                isAbsolute(entry.file) ||
+                entry.file.split(/[\\/]/).includes('..')
+              ) {
+                throw new Error('Invalid manifest path');
+              }
+
+              const path = resolve(root, entry.file);
+
+              if (!path.startsWith(root + sep)) {
+                throw new Error('Path escaped release directory');
+              }
+
+              const stat = await lstat(path);
+
+              if (!stat.isFile()) {
+                throw new Error('Unexpected non-file entry');
+              }
+
+              const data = await readFile(path);
+              const hash = createHash('sha256').update(data).digest('hex');
+
+              if (data.length !== entry.bytes || hash !== entry.sha256) {
+                throw new Error(`Integrity check failed: ${entry.file}`);
+              }
+            }
+
+            console.log('Release integrity verified.');
+            NODE
+
+            export PATH="/opt/node-v24.22.3-linux-x64/bin:$PATH"
+
+            npm ci --omit=dev --ignore-scripts
+
+            PREVIOUS="$(readlink -f "$CURRENT")"
+            test -d "$PREVIOUS"
+
+            rollback() {
+              echo "Restoring previous release: $PREVIOUS"
+
+              ROLLBACK_LINK="/srv/knozo/current.rollback.$$"
+
+              ln -s "$PREVIOUS" "$ROLLBACK_LINK"
+              mv -Tf "$ROLLBACK_LINK" "$CURRENT"
+
+              sudo -n systemctl restart knozo
+
+              for attempt in $(seq 1 30); do
+                if curl -fsS --max-time 3 \
+                  http://127.0.0.1:3000/health/ready >/dev/null; then
+                  echo "Previous release restored and healthy."
+                  return 0
+                fi
+                sleep 2
+              done
+
+              echo "Rollback health check failed."
+              return 1
+            }
+
+            NEXT_LINK="/srv/knozo/current.next.$$"
+
+            ln -s "$RELEASE_DIR" "$NEXT_LINK"
+            mv -Tf "$NEXT_LINK" "$CURRENT"
+
+            if ! sudo -n systemctl restart knozo; then
+              rollback
+              exit 1
+            fi
+
+            HEALTHY=0
+
+            for attempt in $(seq 1 30); do
+              if curl -fsS --max-time 3 \
+                http://127.0.0.1:3000/health/ready >/dev/null; then
+                HEALTHY=1
+                break
+              fi
+              sleep 2
+            done
+
+            if [[ "$HEALTHY" != "1" ]]; then
+              echo "New release failed health checks."
+              rollback
+              exit 1
+            fi
+
+            rm -f "$ARCHIVE"
+
+            echo "KNOZO_DEPLOY_SUCCESS=$RELEASE_ID"
+
+      - name: Verify public production health
+        if: inputs.operation == 'deploy'
+        run: |
+          curl --fail --silent --show-error \
+            --retry 10 --retry-delay 3 --retry-all-errors \
+            https://knozo.tech/health/ready
