@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { mkdir, readFile } from "node:fs/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
+import { planFixture } from "../tests/helpers/planFixture.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const output = process.env.KNOWVIA_QA_DIR || path.join(root, ".tmp", "knowvia-ui");
@@ -28,7 +29,7 @@ async function popup({ signedIn = true, ticktick = true, notion = true, width = 
     const errors = [];
     page.on("pageerror", error => { errors.push(error.message); console.error("BROWSER RUNTIME:", error.stack); });
     page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
-    await page.addInitScript(({ signedIn, ticktick, notion, theme, previewImage, clipboard, notionSelected, storedReceipt, seedDraft, layoutPrefs }) => {
+    await page.addInitScript(({ signedIn, ticktick, notion, theme, previewImage, clipboard, notionSelected, storedReceipt, seedDraft, layoutPrefs, publicPlan, publicProPlan }) => {
         const values = signedIn ? { sk_userId: "fixture-user", sk_token: "fixture-app-session", sk_signed_in: true,
             ticktick_connected: ticktick, ticktick_theme: theme } : { ticktick_theme: theme };
         if (storedReceipt) values.knowvia_last_sync = storedReceipt;
@@ -140,7 +141,13 @@ async function popup({ signedIn = true, ticktick = true, notion = true, width = 
                 data = { status: "success", data: { contentId: "aaaaaaaaaaaaaaaaaaaaaaaa", ...states } };
             } else if (/^\/content\/[a-f0-9]{24}\/sync\/ticktick$/.test(route)) {
                 data = { status: "success", data: { status: "synced", taskId: "real-task" } };
-            } else if (route === "/content/tags") data = { status: "success", data: ["reading", "productivity"] };
+            } else if (route === "/billing/plan") data = { status: "success", data: {...(f.billingStatus?.proActive ? { ...publicProPlan, renewsAt:f.billingStatus.currentPeriodEnd, interval:f.billingStatus.interval||"month", cancelAtPeriodEnd:f.billingStatus.cancelAtPeriodEnd||false } : publicPlan),...(f.billingUsage?{usage:f.billingUsage}:{})} };
+            else if (route === "/content/saved") data = { status: "success", data: null };
+            else if (route === "/content/suggestions") data = { status: "success", data: ["reading", "productivity"] };
+            else if (route === "/content/tags") data = { status: "success", data: ["reading", "productivity"] };
+            else if (route === '/User/ai-preferences') { if (body) f.language = body.aiOutputLanguage; data = { status: 'success', data: { aiOutputLanguage: f.language || null } }; }
+            else if (route === '/User/reading-preferences') { if(body)f.readingPreferences=body;data={status:'success',data:f.readingPreferences||{language:'en',timezone:'UTC'}}; }
+            else if (route === '/User/logout') data = { status: 'success' };
             else if (route === "/User/preferences/me") data = { status: "success", data: { email: "reader@example.com", weeklyEmailEnabled: true,
                 receiveTelegramQuiz: true, telegramConnected: false } };
             else if (route === "/content") {
@@ -154,7 +161,7 @@ async function popup({ signedIn = true, ticktick = true, notion = true, width = 
             } else throw new Error(`Unexpected request: ${route}`);
             return new Response(JSON.stringify(data), { status, headers });
         };
-    }, { signedIn, ticktick, notion, theme, previewImage, clipboard, notionSelected, storedReceipt, seedDraft, layoutPrefs });
+    }, { signedIn, ticktick, notion, theme, previewImage, clipboard, notionSelected, storedReceipt, seedDraft, layoutPrefs, publicPlan: planFixture(), publicProPlan:planFixture({proActive:true,status:"active"}) });
     await page.goto(pathToFileURL(path.join(root, "extension", "popup.html")).href);
     await page.waitForFunction(signedIn => signedIn
         ? document.getElementById("notionStatus").textContent !== "Checking…"
@@ -165,6 +172,307 @@ async function popup({ signedIn = true, ticktick = true, notion = true, width = 
 }
 
 try {
+    if (process.env.KNOZO_UI_PART === 'release') {
+        for (const theme of ['light', 'dark']) for (const width of [320, 480, 560]) {
+            await check(`Release preferences, save, keyboard and links: ${theme}, ${width}px`, async () => {
+                const { page, errors } = await popup({ theme, width, height: 800, hasTouch: true });
+                assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+                for (const selector of ['#tabSettings', '#closePopupBtn', '.p13-image-add']) {
+                    const bounds = await page.locator(selector).boundingBox();
+                    assert.ok(bounds.width >= 44 && bounds.height >= 44, selector + ' touch target');
+                }
+                const lowContrast = await page.evaluate(() => {
+                    const style = getComputedStyle(document.documentElement);
+                    const canvas = document.createElement('canvas'); canvas.width = canvas.height = 1;
+                    const ctx = canvas.getContext('2d');
+                    const luminance = () => {
+                        const rgb = Array.from(ctx.getImageData(0, 0, 1, 1).data).slice(0, 3).map(c => c / 255).map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4);
+                        return rgb[0] * .2126 + rgb[1] * .7152 + rgb[2] * .0722;
+                    };
+                    return [['--ink-0', '--surface'], ['--ink-2', '--bg-3'], ['--green', '--green-soft'], ['--red', '--red-soft'], ['--blue', '--blue-soft'], ['--action-ink', '--action']].filter(([fg, bg]) => {
+                        ctx.fillStyle = style.getPropertyValue('--surface').trim(); ctx.fillRect(0, 0, 1, 1);
+                        ctx.fillStyle = style.getPropertyValue(bg).trim(); ctx.fillRect(0, 0, 1, 1); const b = luminance();
+                        ctx.fillStyle = style.getPropertyValue(fg).trim(); ctx.fillRect(0, 0, 1, 1); const f = luminance();
+                        return (Math.max(b, f) + .05) / (Math.min(b, f) + .05) < 4.5;
+                    });
+                });
+                assert.deepEqual(lowContrast, [], 'Readable semantic and action text');
+                await page.getByRole('button', { name: 'Edit article text', exact: true }).click();
+                await page.locator('#rawText').fill('A new Arabic and English note. نص محفوظ.');
+                await page.locator('.p13-article').getByRole('button', { name: 'Done', exact: true }).click();
+                await page.locator('#saveArticleBtn').click();
+                await page.waitForFunction(() => fixture.requests.some(r => r.route === '/content'));
+                assert.equal(await page.evaluate(() => fixture.requests.find(r => r.route === '/content').body.rawText), 'A new Arabic and English note. نص محفوظ.');
+                await page.locator('#tabSettings').click();
+                assert.deepEqual(await page.locator('#panelSettings .settings-groups > .s-group').evaluateAll(groups=>groups.map(group=>group.id)),[
+                    'settings-dashboard-hero','settings-account-group','settings-plan-group','settings-connections-group',
+                    'settings-preferences-group','settings-notifications-group','settings-privacy-group'
+                ]);
+                assert.equal(await page.locator('#settings-knozo-group').count(),0);
+                assert.equal(await page.locator('#settings-dashboard-hero #openDashboardLink').count(),1);
+                assert.equal(await page.locator('#settings-connections-group #platformVisibilitySettings').count(),1);
+                assert.deepEqual(await page.evaluate(()=>{
+                    const privacy=document.getElementById('settings-privacy-group');
+                    const rect=privacy.getBoundingClientRect();
+                    return [...document.querySelectorAll('#panelSettings button, #panelSettings a, #panelSettings input, #panelSettings select')]
+                        .map(node=>node.closest('label')||node)
+                        .filter(node=>node.checkVisibility()&&!privacy.contains(node)&&node.getBoundingClientRect().bottom>rect.top)
+                        .map(node=>node.id||node.textContent.trim());
+                }),[],'Privacy follows every other visible settings control');
+                const language = page.locator('#extension-ai-language');
+                await language.selectOption('ar');
+                await page.locator('#extension-ai-language-status').filter({ hasText: 'AI language saved.' }).waitFor();
+                assert.equal(await page.evaluate(() => fixture.language), 'ar');
+                await page.locator('#extension-reading-language').selectOption('ar');
+                await page.locator('#extension-reading-timezone').fill('Africa/Cairo');
+                await page.getByRole('button',{name:'Save reading preferences',exact:true}).click();
+                await page.locator('#extension-ai-language-status').filter({hasText:'Reading preferences saved.'}).waitFor();
+                assert.deepEqual(await page.evaluate(()=>fixture.readingPreferences),{language:'ar',timezone:'Africa/Cairo'});
+                assert.equal(await page.locator('#openDashboardLink').getAttribute('href'), 'https://knozo.tech/web/');
+                await page.locator('#panelSettings').evaluate(node => { for (let current = node; current; current = current.parentElement) current.scrollTop = 0; });
+                await page.locator('#settings-dashboard-hero').evaluate(node=>{document.activeElement?.blur();node.scrollIntoView({block:'start',behavior:'instant'});});
+                await page.screenshot({ path: path.join(output, `release-settings-${theme}-${width}.png`), fullPage: true });
+                await page.locator('#settings-connections-group').scrollIntoViewIfNeeded();
+                await page.screenshot({ path: path.join(output, `release-settings-connections-${theme}-${width}.png`), fullPage: true });
+                await page.locator('#settings-preferences-group').scrollIntoViewIfNeeded();
+                await page.screenshot({ path: path.join(output, `release-settings-lower-${theme}-${width}.png`), fullPage: true });
+                await page.locator('#signOutBtn').click();
+                await page.waitForFunction(() => document.getElementById('onboardingView').style.display === 'flex');
+                assert.ok(await page.evaluate(() => fixture.requests.some(r => r.route === '/User/logout')));
+                assert.deepEqual(errors, []);
+                await page.close();
+            });
+        }
+    } else if (process.env.KNOZO_UI_PART === 'billing-fixes') {
+        for(const theme of ['light','dark'])for(const width of [320,480,560]){
+            await check(`Used counters and completed receipt dismissal: ${theme} ${width}`,async()=>{
+                const {page,errors}=await popup({theme,width,height:800});
+                assert.match(await page.locator('#capture-plan-status').textContent(),/0 of 5 used today/);
+                await page.evaluate(()=>{fixture.billingUsage={ask:{used:2,limit:5},summaries:{used:1,limit:10},semantic:{used:3,limit:5,window:'week'}};window.dispatchEvent(new Event('knozo:plan-refresh'));});
+                await page.locator('#capture-plan-status').filter({hasText:'2 of 5 used today'}).waitFor();
+                await page.locator('#saveArticleBtn').click();
+                await page.locator('#dismissSyncReceiptBtn').waitFor({state:'visible'});
+                await page.screenshot({path:path.join(output,`receipt-close-${theme}-${width}.png`),fullPage:true});
+                const writes=await page.evaluate(()=>fixture.requests.filter(r=>r.method==='POST').length);
+                await page.locator('#dismissSyncReceiptBtn').click();
+                await page.locator('#syncReceipt').waitFor({state:'hidden'});
+                assert.equal(await page.evaluate(()=>fixture.values.knowvia_last_sync.dismissed),true);
+                assert.equal(await page.evaluate(()=>fixture.requests.filter(r=>r.method==='POST').length),writes);
+                await page.locator('#title').fill('Next article after dismissing');
+                await page.getByRole('button',{name:'Edit article text',exact:true}).click();
+                await page.locator('#rawText').fill('Another article saved after closing the completed receipt.');
+                await page.locator('.p13-article').getByRole('button',{name:'Done',exact:true}).click();
+                await page.locator('#saveArticleBtn').click();
+                await page.locator('#dismissSyncReceiptBtn').waitFor({state:'visible'});
+                assert.equal(await page.evaluate(()=>fixture.requests.filter(r=>r.route==='/content').length),2);
+                assert.equal(await page.evaluate(()=>fixture.values.knowvia_last_sync.dismissed),false);
+                assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+                assert.deepEqual(errors,[]);await page.close();
+            });
+        }
+    } else if (process.env.KNOZO_UI_PART === 'footer') {
+        for (const theme of ['light','dark']) for (const width of [320,480,560]) {
+            await check(`Capture footer history, plan hierarchy and save: ${theme} ${width}`,async()=>{
+                const {page,errors}=await popup({theme,width,height:800,storedReceipt:{userId:'fixture-user',contentId:'aaaaaaaaaaaaaaaaaaaaaaaa'}});
+                await page.evaluate(()=>{fixture.syncStates={ticktick:{requested:false,status:'not_requested',retryable:false},notion:{requested:true,status:'uncertain',retryable:false}};});
+                await page.locator('#previousSave').waitFor({state:'visible'});
+                await page.locator('#previousSave summary').click();
+                await page.locator('#syncReceipt').waitFor({state:'visible'});
+                await page.locator('#refreshSyncStatusBtn').waitFor({state:'visible'});
+                await page.locator('#refreshSyncStatusBtn').click();
+                await page.waitForFunction(()=>fixture.requests.filter(request=>request.route.endsWith('/sync-status')).length>=2);
+                await page.locator('#previousSave summary').click();
+                for(const pro of [false,true]){
+                    await page.evaluate(pro=>{fixture.billingStatus={proActive:pro,currentPeriodEnd:'2027-11-27T00:00:00Z',cancelAtPeriodEnd:pro};window.dispatchEvent(new Event('knozo:plan-refresh'));},pro);
+                    await page.locator('#capture-plan-status').filter({hasText:pro?'Pro plan':'Free · Ask AI:'}).waitFor();
+                    const geometry=await page.evaluate(()=>{
+                        const plan=document.querySelector('.capture-plan-footer').getBoundingClientRect(),save=document.getElementById('saveArticleBtn').getBoundingClientRect();
+                        return {planBottom:plan.bottom,saveTop:save.top,saveHeight:save.height,tabOrder:Boolean(document.getElementById('capture-plan-link').compareDocumentPosition(document.getElementById('saveArticleBtn'))&Node.DOCUMENT_POSITION_FOLLOWING),overflow:document.documentElement.scrollWidth>innerWidth};
+                    });
+                    assert.ok(geometry.planBottom<=geometry.saveTop);assert.ok(geometry.saveHeight>=44);assert.equal(geometry.tabOrder,true);assert.equal(geometry.overflow,false);
+                    assert.match(await page.locator('#capture-plan-link').getAttribute('href'),/\/web\/#plan$/);
+                    await page.locator('#saveArticleBtn').scrollIntoViewIfNeeded();
+                    await page.screenshot({path:path.join(output,`footer-${pro?'pro':'free'}-${theme}-${width}.png`),fullPage:true});
+                }
+                assert.equal(await page.evaluate(()=>fixture.requests.filter(request=>request.method==='POST'&&request.route.includes('/sync/')).length),0);
+                await page.evaluate(()=>{fixture.syncStates=null;});
+                await page.locator('#saveArticleBtn').click();
+                await page.waitForFunction(()=>fixture.requests.some(request=>request.route==='/content'));
+                assert.equal(await page.evaluate(()=>fixture.requests.filter(request=>request.route==='/content').length),1);
+                assert.deepEqual(errors,[]);await page.close();
+            });
+        }
+    } else if (process.env.KNOZO_UI_PART === 'weekly-polish') {
+        for (const theme of ['light','dark']) for (const width of [320,480,560]) {
+            await check(`Capture edits, list creation, Notion selection and failed-save recovery: ${theme} ${width}`, async () => {
+                const {page,errors} = await popup({theme,width,height:800});
+                const longUrl='https://example.com/reading?source='+ 'long-source-value'.repeat(35);
+                await page.getByRole('button',{name:'Edit source URL',exact:true}).click();
+                await page.locator('#url').fill(longUrl);
+                await page.locator('.p13-info').filter({has:page.locator('#url')}).getByRole('button',{name:'Done',exact:true}).click();
+                await page.getByRole('button',{name:'Edit article text',exact:true}).click();
+                await page.locator('#rawText').fill('Reading draft with Arabic نص عربي محفوظ');
+                await page.locator('.p13-article').getByRole('button',{name:'Done',exact:true}).click();
+                await page.locator('#connectTickTickFromSaveBtn').click();
+                await page.locator('#projectPickerToggleBtn').click();
+                await page.locator('#projectSearchInput').fill('Reading');
+                await page.locator('#projectSearchInput').press('ArrowDown');
+                await page.locator('#projectSearchInput').press('Enter');
+                await page.locator('#openCreateProjectBtn').click();
+                await page.locator('#projectNameInput').fill('Weekly reading');
+                await page.locator('#projectPickerToggleBtn').click();
+                assert.equal(await page.locator('#projectCreatePanel').isVisible(),true);
+                assert.equal(await page.locator('#projectNameInput').inputValue(),'Weekly reading');
+                await page.locator('#confirmCreateProjectBtn').click();
+                await page.waitForFunction(()=>fixture.requests.some(r=>r.route==='/content/projects'&&r.method==='POST'));
+                await page.locator('#chooseNotionSaveDestinationBtn').click();
+                await page.locator('.notion-result').filter({hasText:'Knowledge library'}).click();
+                await page.locator('#confirmNotionDestinationBtn').click();
+                await page.waitForFunction(()=>!document.getElementById('notionDestinationDialog').open);
+                await page.locator('#notionDestination').click();
+                await page.evaluate(()=>{fixture.saveMode='error';});
+                await page.locator('#saveArticleBtn').click();
+                await page.locator('#statusBar').filter({hasText:'Save unavailable'}).waitFor();
+                assert.equal(await page.locator('#rawText').inputValue(),'Reading draft with Arabic نص عربي محفوظ');
+                assert.equal(await page.locator('#saveArticleBtn').isEnabled(),true);
+                assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+                await page.screenshot({path:path.join(output,`weekly-capture-${theme}-${width}.png`),fullPage:true});
+                await page.evaluate(()=>{fixture.saveMode='success';});
+                await page.locator('#saveArticleBtn').click();
+                await page.waitForFunction(()=>fixture.requests.filter(r=>r.route==='/content').length===2);
+                const payload=await page.evaluate(()=>fixture.requests.filter(r=>r.route==='/content').at(-1).body);
+                assert.equal(payload.url,longUrl);assert.equal(payload.rawText,'Reading draft with Arabic نص عربي محفوظ');
+                assert.equal(payload.destinations.ticktick.enabled,true);assert.equal(payload.destinations.ticktick.projectId,'new-list');
+                assert.equal(payload.destinations.notion.enabled,true);
+                assert.equal(await page.evaluate(()=>fixture.requests.find(r=>r.route==='/content/projects'&&r.method==='POST').body.name),'Weekly reading');
+                assert.deepEqual(errors,[]);await page.close();
+            });
+        }
+    } else if (process.env.KNOZO_UI_PART === "3") {
+        for (const theme of ["light","dark"]) for(const width of [320,360,560]) {
+            await check(`Capture and billing detail review: ${theme}, ${width}px`,async()=>{
+                const {page}=await popup({theme,width,height:800});
+                await page.evaluate(()=>{document.getElementById('rawText').value='';KnozoP13.refresh();setCaptureRecovery('This page cannot be captured. Add a title and description to save a note.');});
+                assert.ok((await page.locator('.p13-article').boundingBox()).height<160,'restricted-page note stays compact');
+                await page.getByRole('button',{name:'Edit article text',exact:true}).click();
+                await page.locator('#rawText').fill('New note');
+                await page.locator('.p13-article').getByRole('button',{name:'Cancel',exact:true}).click();
+                assert.equal(await page.locator('#rawText').inputValue(),'');
+                await page.getByRole('button',{name:'Edit article text',exact:true}).click();
+                await page.locator('#rawText').fill('A complete article. '.repeat(1500));
+                await page.locator('.p13-article').getByRole('button',{name:'Done',exact:true}).click();
+                assert.equal((await page.locator('#rawText').inputValue()).length,'A complete article. '.repeat(1500).length);
+                assert.ok((await page.locator('.p13-article').boundingBox()).height<160,'long article preview stays compact');
+                const section=page.locator('.p13-section').filter({has:page.locator('#rawText')});
+                await section.locator('.p13-head').click();assert.equal(await section.locator('.p13-body').isVisible(),false);
+                await section.locator('.p13-head').click();assert.equal(await section.locator('.p13-body').isVisible(),true);
+                assert.equal(await page.locator('#saveArticleBtn').isVisible(),true);
+                assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+                await page.screenshot({path:path.join(output,`review-capture-${theme}-${width}.png`)});
+                await page.locator('#tabSettings').click();await page.locator('#billing-settings').scrollIntoViewIfNeeded();
+                assert.equal(await page.locator('#billing-settings .billing-heading').count(),0);
+                assert.equal(await page.locator('#billing-settings .billing-note').count(),0);
+                assert.ok((await page.locator('#billing-settings').boundingBox()).height<360);
+                await page.screenshot({path:path.join(output,`review-settings-${theme}-${width}.png`)});
+                await page.evaluate(()=>{fixture.billingStatus={proActive:true,interval:"year",cancelAtPeriodEnd:true,currentPeriodEnd:"2027-11-27T00:00:00Z"};dispatchEvent(new Event("focus"));});
+                await page.locator('#billing-settings .billing-status').filter({hasText:/Canceled.*Pro active until/}).waitFor();
+                assert.ok((await page.locator('#billing-settings').boundingBox()).height<400);
+                await page.screenshot({path:path.join(output,`review-settings-pro-${theme}-${width}.png`)});
+                await page.getByRole('button',{name:'Back to capture',exact:true}).click();
+                assert.equal(await page.locator('#panelSave').isVisible(),true);
+                await page.close();
+            });
+        }
+    } else if (process.env.KNOZO_UI_PART === "2") {
+        for (const theme of ["light", "dark"]) for (const width of [360, 480]) {
+            await check(`Calm capture layout: ${theme}, ${width}px`, async () => {
+                const { page } = await popup({ theme, width, height: 700 });
+                await page.getByRole("button", { name: "Go Pro", exact: true }).waitFor();
+                const save = page.locator("#saveArticleBtn");
+                assert.equal(await save.isVisible(), true);
+                assert.equal(await page.locator("#saveButtonLabel").textContent(), "Save to Knozo");
+                const bounds = await save.boundingBox();
+                assert.equal(bounds.height, 44);
+                assert.ok(bounds.y + bounds.height <= 700);
+                assert.equal(await page.locator(".capture-plan-footer").isVisible(), true);
+                assert.equal(await page.locator(".p13-section").count(), 4);
+                assert.equal(await page.locator("#imageCount").isVisible(), true);
+                assert.equal(await page.locator("#imageCount").textContent(), "0 / 6");
+                assert.match(await page.locator(".p13-suggest").first().textContent(), /^\+ /);
+                assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+                assert.equal(await page.evaluate(() => getComputedStyle(document.body, "::before").display), "none");
+                assert.equal(await save.evaluate(n => getComputedStyle(n).backgroundImage), "none");
+                await page.screenshot({ path: path.join(output, `part2-${theme}-${width}.png`) });
+                await page.locator(".main-scroll").evaluate(n => { n.scrollTop = n.scrollHeight; });
+                const after = await save.boundingBox();
+                assert.equal(after.y, bounds.y);
+                await page.locator("#projectPickerBtn").click();
+                await page.locator("#projectSearchInput").fill("Read");
+                await page.locator("#projectSearchInput").press("ArrowDown");
+                await page.locator("#projectSearchInput").press("Enter");
+                assert.equal(await page.locator("#projectSelect").inputValue(), "reading");
+                await page.evaluate(() => { fixture.billingStatus = { plan: "monthly", status: "active", proActive: true, currentPeriodEnd: "2027-01-01T00:00:00Z" }; dispatchEvent(new Event("focus")); });
+                await page.getByRole("button", { name: "Pro", exact: true }).waitFor();
+                assert.match(await page.locator("#capture-plan-status").textContent(), /Pro plan.*Renews/);
+                await page.getByRole("button", { name: "Pro", exact: true }).click();
+                assert.match(await page.evaluate(() => fixture.openedTabs.at(-1)), /\/web\/#plan$/);
+                await page.locator("#tabSettings").click();
+                assert.equal(await page.locator("#panelSettings").isVisible(), true);
+                assert.equal(await save.isVisible(), false);
+                await page.getByRole("button", { name: "Back to capture", exact: true }).click();
+                assert.equal(await save.isVisible(), true);
+                await page.close();
+            });
+        }
+    } else if (process.env.KNOZO_UI_PART === "1") {
+        for (const theme of ["light", "dark"]) for (const width of [360, 480]) {
+            await check(`TickTick picker: ${theme}, ${width}px`, async () => {
+                const { page } = await popup({ theme, width, height: 800 });
+                await page.locator("#connectTickTickFromSaveBtn").click();
+                const input = page.locator("#projectSearchInput");
+                const picker = page.locator("#projectPickerBtn");
+                const add = page.locator("#openCreateProjectBtn");
+                await picker.scrollIntoViewIfNeeded();
+                assert.equal(await input.evaluate(n => n.readOnly), true);
+                assert.equal(await input.evaluate(n => getComputedStyle(n).caretColor), "rgba(0, 0, 0, 0)");
+                assert.equal(await picker.evaluate(n => getComputedStyle(n).cursor), "pointer");
+                assert.equal(await add.getAttribute("aria-label"), "New list");
+                assert.equal(await add.getAttribute("title"), "New list");
+                const before = await picker.boundingBox();
+                const button = await add.boundingBox();
+                assert.equal(before.height, 36);
+                assert.equal(button.height, 36);
+                assert.ok(Math.abs(button.x - before.x - before.width - 8) < 1);
+                await add.click();
+                assert.equal(await page.locator("#projectCreatePanel").isVisible(), true);
+                const during = await picker.boundingBox();
+                assert.ok(Math.abs(during.x - before.x) < 1 && Math.abs(during.width - before.width) < 1);
+                assert.ok(Math.abs(during.y - before.y) < 1);
+                await picker.click({ position: { x: 3, y: 3 } });
+                // The full-width create form now remains open independently while searching lists.
+                assert.equal(await input.evaluate(n => n.readOnly), false);
+                await input.fill("Read");
+                await input.press("ArrowDown");
+                await input.press("Enter");
+                assert.equal(await page.locator("#projectSelect").inputValue(), "reading");
+                assert.equal(await input.evaluate(n => n.readOnly), true);
+                assert.match(await input.inputValue(), /Reading/i);
+                // Reopen while the input still has focus, then dismiss a search.
+                await input.click();
+                assert.equal(await input.evaluate(n => n.readOnly), false);
+                await input.fill("nothing matches this");
+                await input.press("Escape");
+                assert.equal(await input.evaluate(n => n.readOnly), true);
+                assert.match(await input.inputValue(), /Reading/i);
+                await input.focus();
+                assert.equal(await picker.evaluate(n => getComputedStyle(n).outlineWidth), "2px");
+                await input.press("Tab");
+                assert.equal(await input.evaluate(n => n.readOnly), true);
+                await page.screenshot({ path: path.join(output, `part1-${theme}-${width}.png`) });
+                await page.close();
+            });
+        }
+    } else {
     const { page, errors } = await popup();
     await check("single-column capture, editable content and official loaded logo", async () => {
         assert.equal(await page.locator("#articlePreview, #previewImage, #editCaptureBtn, #refreshPageBtn").count(), 0);
@@ -330,7 +638,7 @@ try {
         await page.waitForFunction(() => document.getElementById("notionStatus").textContent === "Connected");
     });
     await check("delivery controls are absent without changing stored preferences", async () => {
-        for (const id of ["email", "weeklyEmailToggle", "telegramQuizToggle", "openTelegramBotBtn"])
+        for (const id of ["email", "weeklyEmailToggle"])
             assert.equal(await page.locator(`#${id}`).isVisible(), false);
         assert.equal(await page.evaluate(() => fixture.requests.some(r => ["/User/email", "/User/quiz-preferences"].includes(r.route))), false);
     });
@@ -696,8 +1004,8 @@ try {
         await p.locator(".account-details summary").click();
         await p.locator("#copyUserIdBtn").click();
         assert.deepEqual(await p.evaluate(() => fixture.copied), ["fixture-user"]);
-        assert.equal(await p.locator("#copyTelegramCommandBtn").isVisible(), false);
-        assert.equal(await p.locator("#openTelegramBotBtn").isVisible(), false);
+        assert.equal(await p.locator("#copyTelegramCommandBtn").count(), 0);
+        assert.equal(await p.locator("#openTelegramBotBtn").count(), 0);
         await p.locator("#themeToggleBtn").click();
         assert.equal(await p.evaluate(() => fixture.values.ticktick_theme), "dark");
         assert.deepEqual(controls.errors, []);
@@ -795,7 +1103,7 @@ try {
             await p.locator("#tabSettings").click();
             await p.screenshot({ path: path.join(output, `settings-top-${name}.png`) });
             assert.equal(await p.locator("#email").isVisible(), false);
-            assert.equal(await p.locator("#telegramQuizToggle").isVisible(), false);
+            assert.equal(await p.locator("#telegramQuizToggle").count(), 0);
             await p.locator("#platformVisibilitySettings").scrollIntoViewIfNeeded();
             await p.screenshot({ path: path.join(output, `settings-bottom-${name}.png`) });
             await p.locator("#tabSave").click();
@@ -1745,6 +2053,7 @@ try {
     });
     await tempImageFlow.page.close();
 
+    }
 } finally { await browser.close(); }
 console.log(`${checks} checks passed; ${failures.length} failed. Screenshots: ${output}`);
 if (failures.length) process.exitCode = 1;

@@ -7,7 +7,12 @@ import rateLimit from 'express-rate-limit';
 export const generalLimiter = rateLimit(
 {
     // Polling must not consume either the general or OAuth request budget.
-    skip: req => req.method === 'GET' && /^\/api\/v1\/content\/[^/]+\/sync-status\/?$/i.test(req.path),
+    skip: req => ['GET', 'HEAD'].includes(req.method) && (
+        /^\/api\/v1\/content\/[^/]+\/sync-status\/?$/i.test(req.path) ||
+        /^(?:\/|\/pricing|\/privacy|\/terms|\/web\/?)$/i.test(req.path) ||
+        /^\/web\/(?:app\.js|styles\.css|billing\.js|billing\.css|billing-web\.js|weekly\.js|preferences\.js|reading\.js|public\.js|about\.html|pricing\.html|privacy\.html|terms\.html)$/i.test(req.path) ||
+        /^\/web\/assets\/[^/]+$/i.test(req.path)
+    ),
     windowMs: 15 * 60 * 1000, // 15 minutes
     max: 100,
     message:
@@ -75,7 +80,10 @@ export const apiLimiter = rateLimit(
 });
 
 // Read once during application setup. Existing exports remain available.
-export const installRateLimiting = (app, { enabled = process.env.RATE_LIMIT_ENABLED === 'true' } = {}) =>
+export const installRateLimiting = (app,
+{
+    enabled = process.env.NODE_ENV === 'production' || process.env.APP_ENV === 'prelaunch' || process.env.RATE_LIMIT_ENABLED === 'true'
+} = {}) =>
 {
     if (!enabled)
     {
@@ -84,6 +92,7 @@ export const installRateLimiting = (app, { enabled = process.env.RATE_LIMIT_ENAB
 
     app.use(generalLimiter);
     app.use([
+        '/web/auth/google',
         '/api/v1/ticktick',
         '/api/v1/auth/google',
         '/api/v1/integrations/ticktick/link',
@@ -91,4 +100,5 @@ export const installRateLimiting = (app, { enabled = process.env.RATE_LIMIT_ENAB
         '/api/v1/integrations/notion/link',
         '/api/v1/integrations/notion/callback'
     ], authLimiter);
+    app.use(['/web/api/ask', '/api/v1/content/ai-tags'], strictLimiter);
 };

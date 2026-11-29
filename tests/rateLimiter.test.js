@@ -60,3 +60,13 @@ test('enabled OAuth budget is stricter and shared without applying to Notion con
     assert.equal((await request('/api/v1/integrations/notion/sync/content')).status, 200);
     assert.equal((await request('/api/v1/content/content/sync-status')).status, 200);
 });
+
+test('public pages and static assets never spend or bypass the protected API budget', async t => {
+    const request=await server(t,'true');
+    const assets=['/','/web/','/pricing','/web/app.js','/web/billing-web.js','/web/styles.css','/web/assets/knozo-wordmark.png'];
+    for(let i=0;i<120;i++)assert.equal((await request(assets[i%assets.length])).status,200);
+    for(let i=0;i<100;i++)assert.equal((await request('/web/api/session')).status,200);
+    assert.equal((await request('/web/api/session')).status,429);
+    for(const path of assets)assert.equal((await request(path)).status,200);
+    for(const path of ['/web/api/private.js','/api/v1/content/private.css'])assert.equal((await request(path)).status,429);
+});

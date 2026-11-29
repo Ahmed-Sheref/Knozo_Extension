@@ -142,8 +142,8 @@ try {
  assert.equal(await page.locator('[data-provider="notion"]').isVisible(),false);
  assert.equal(await page.locator('#destinationRows > article').first().getAttribute('data-provider'),'ticktick');
  await page.locator('#managePlatformsBtn').click();await page.locator('#resetPlatformsBtn').click();await page.locator('#donePlatformsBtn').click();
- await page.locator('#tabSettings').click();await screenshot('04-settings');assert.equal(await page.locator('#openTelegramBotBtn').isVisible(),false);assert.equal(await page.locator('#email').isVisible(),false);await screenshot('04b-settings-bottom');
- for(const s of ['#reauthGoogleBtn','#email','#weeklyEmailToggle','#telegramQuizToggle','#connectTickTickBtn','#connectNotionBtn']) assert.equal(await page.locator(s).count(),1);
+ await page.locator('#tabSettings').click();await screenshot('04-settings');assert.equal(await page.locator('#openTelegramBotBtn').count(),0);assert.equal(await page.locator('#email').isVisible(),false);await screenshot('04b-settings-bottom');
+ for(const s of ['#reauthGoogleBtn','#email','#weeklyEmailToggle','#connectTickTickBtn','#connectNotionBtn']) assert.equal(await page.locator(s).count(),1);
  for (const size of [{width:1000,height:650},{width:1270,height:700},{width:1366,height:768}]) {
   await page.setViewportSize(size);
   await screenshot(`density-settings-${size.width}`);

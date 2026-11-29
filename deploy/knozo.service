@@ -1,0 +1,27 @@
+[Unit]
+Description=Knozo application
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=azureuser
+Group=azureuser
+WorkingDirectory=/srv/knozo/current
+Environment=NODE_ENV=production
+Environment=DOTENV_CONFIG_PATH=/etc/knozo/knozo.env
+ExecStart=/opt/node-v24.22.3-linux-x64/bin/node Server.js
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=40
+KillSignal=SIGTERM
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/srv/knozo/backups
+MemoryMax=650M
+
+[Install]
+WantedBy=multi-user.target

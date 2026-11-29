@@ -3,8 +3,12 @@
   "version": "1.0.0",
   "main": "Server.js",
   "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
-    "test": "node --test",
+    "test": "node --test tests/*.test.js",
+    "test:mongo": "node scripts/verify-isolated-mongo.mjs",
     "start": "node Server.js",
     "dev": "nodemon Server.js",
     "format:backend": "node scripts/format-backend.mjs",
@@ -17,8 +21,7 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1159.0",
     "@aws-sdk/s3-request-presigner": "^3.1159.0",
-    "@google/generative-ai": "^0.24.1",
-    "@sendgrid/mail": "^8.1.6",
+    "@polar-sh/sdk": "1.3.3",
     "axios": "^1.15.0",
     "dotenv": "^17.3.1",
     "express": "^5.2.1",
@@ -28,16 +31,14 @@
     "jsonwebtoken": "^9.0.3",
     "mongodb": "^7.1.0",
     "mongoose": "^9.2.4",
-    "node-cron": "^4.2.1",
-    "node-telegram-bot-api": "^0.67.0",
-    "nodemailer": "^8.0.1",
-    "nodemon": "^3.1.14",
-    "path": "^0.12.7",
+    "resend": "^6.41.0",
     "swagger-jsdoc": "^6.2.8",
     "swagger-ui-express": "^5.0.1"
   },
   "devDependencies": {
     "acorn": "^8.19.0",
-    "js-beautify": "^1.15.4"
+    "js-beautify": "^1.15.4",
+    "nodemon": "^3.1.14",
+    "playwright": "^1.65.1"
   }
 }
