@@ -1,0 +1,192 @@
+
+name: Knozo Production CD
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_deploy:
+        description: "Confirm production deployment"
+        required: true
+        type: choice
+        options:
+          - "no"
+          - "yes"
+        default: "no"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: knozo-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build, Verify and Deploy Knozo
+    if: github.ref == 'refs/heads/master' && inputs.confirm_deploy == 'yes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout master
+        uses: actions/checkout@v6
+        with:
+          ref: master
+          persist-credentials: false
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Validate deployment secrets
+        env:
+          AZURE_VM_HOST: ${{ secrets.AZURE_VM_HOST }}
+          AZURE_VM_USER: ${{ secrets.AZURE_VM_USER }}
+          AZURE_VM_SSH_KEY: ${{ secrets.AZURE_VM_SSH_KEY }}
+          AZURE_VM_HOST_FINGERPRINT: ${{ secrets.AZURE_VM_HOST_FINGERPRINT }}
+        run: |
+          test -n "$AZURE_VM_HOST"
+          test -n "$AZURE_VM_USER"
+          test -n "$AZURE_VM_SSH_KEY"
+          test -n "$AZURE_VM_HOST_FINGERPRINT"
+          echo "Deployment secrets verified."
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check source syntax
+        run: |
+          node --check Server.js
+          node --check index.js
+
+      - name: Run application tests
+        run: npm test
+
+      - name: Install isolated MongoDB
+        run: |
+          curl -fsSL https://pgp.mongodb.com/server-8.0.asc | sudo gpg --dearmor -o /usr/share/keyrings/mongodb-server-8.0.gpg
+          echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/mongodb-server-8.0.gpg] https://repo.mongodb.org/apt/ubuntu noble/mongodb-org/8.0 multiverse' | sudo tee /etc/apt/sources.list.d/mongodb-org-8.0.list
+          sudo apt-get update -qq
+          sudo apt-get install -y mongodb-org-server
+          mongod --version
+
+      - name: Run MongoDB tests
+        run: npm run test:mongo
+
+      - name: Verify backend formatting
+        run: npm run format:backend:check
+
+      - name: Build production release
+        run: |
+          mkdir -p .tmp
+          node scripts/build-release.mjs production > .tmp/release-path.txt
+          RELEASE_DIR="$(cat .tmp/release-path.txt)"
+          test -d "$RELEASE_DIR"
+          node scripts/verify-release-secrets.mjs "$RELEASE_DIR"
+          tar -czf .tmp/knozo-release.tar.gz -C "$RELEASE_DIR" .
+          test -s .tmp/knozo-release.tar.gz
+
+      - name: Upload release to Azure
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.AZURE_VM_HOST }}
+          username: ${{ secrets.AZURE_VM_USER }}
+          key: ${{ secrets.AZURE_VM_SSH_KEY }}
+          fingerprint: ${{ secrets.AZURE_VM_HOST_FINGERPRINT }}
+          source: ".tmp/knozo-release.tar.gz"
+          target: "/srv/knozo/releases"
+          strip_components: 1
+          overwrite: true
+
+      - name: Deploy and verify production
+        uses: appleboy/ssh-action@v1.0.3
+        env:
+          RELEASE_SHA: ${{ github.sha }}
+          RELEASE_RUN_ID: ${{ github.run_id }}
+          RELEASE_RUN_ATTEMPT: ${{ github.run_attempt }}
+        with:
+          host: ${{ secrets.AZURE_VM_HOST }}
+          username: ${{ secrets.AZURE_VM_USER }}
+          key: ${{ secrets.AZURE_VM_SSH_KEY }}
+          fingerprint: ${{ secrets.AZURE_VM_HOST_FINGERPRINT }}
+          envs: RELEASE_SHA,RELEASE_RUN_ID,RELEASE_RUN_ATTEMPT
+          command_timeout: 30m
+          script: |
+            set -eu
+
+            NODE_BIN="/opt/node-v24.22.3-linux-x64/bin"
+            RELEASES="/srv/knozo/releases"
+            CURRENT="/srv/knozo/current"
+            ARCHIVE="$RELEASES/knozo-release.tar.gz"
+
+            NODE_VERSION="$("$NODE_BIN/node" --version)"
+            [ "$NODE_VERSION" = "v24.22.3" ]
+
+            PREVIOUS_RELEASE="$(readlink -f "$CURRENT")"
+            [ -d "$PREVIOUS_RELEASE" ]
+            [ -f "$ARCHIVE" ]
+
+            echo "Creating production database backup..."
+            sudo systemctl start knozo-backup.service
+
+            RELEASE_ID="${RELEASE_SHA}-${RELEASE_RUN_ID}-${RELEASE_RUN_ATTEMPT}"
+            RELEASE_DIR="$RELEASES/$RELEASE_ID"
+
+            mkdir "$RELEASE_DIR"
+            tar -xzf "$ARCHIVE" -C "$RELEASE_DIR"
+            rm -f "$ARCHIVE"
+
+            [ -f "$RELEASE_DIR/Server.js" ]
+            [ -f "$RELEASE_DIR/package-lock.json" ]
+
+            cd "$RELEASE_DIR"
+
+            echo "Installing production dependencies..."
+            PATH="$NODE_BIN:$PATH" npm ci --omit=dev --ignore-scripts
+
+            rollback() {
+              echo "Deployment failed. Restoring previous release..."
+              rm -f "${CURRENT}.rollback"
+              ln -s "$PREVIOUS_RELEASE" "${CURRENT}.rollback"
+              mv -Tf "${CURRENT}.rollback" "$CURRENT"
+              sudo systemctl restart knozo || true
+              curl -fsS --max-time 10 http://127.0.0.1:3000/health/ready >/dev/null || true
+              exit 1
+            }
+
+            echo "Switching production release..."
+            rm -f "${CURRENT}.next"
+            ln -s "$RELEASE_DIR" "${CURRENT}.next"
+            mv -Tf "${CURRENT}.next" "$CURRENT"
+
+            if ! sudo systemctl restart knozo; then
+              rollback
+            fi
+
+            echo "Checking production readiness..."
+            READY=0
+            ATTEMPT=1
+
+            while [ "$ATTEMPT" -le 12 ]; do
+              if curl -fsS --max-time 5 http://127.0.0.1:3000/health/ready >/dev/null; then
+                READY=1
+                break
+              fi
+              sleep 5
+              ATTEMPT=$((ATTEMPT + 1))
+            done
+
+            if [ "$READY" -ne 1 ]; then
+              rollback
+            fi
+
+            if ! curl -fsS --max-time 10 https://knozo.tech/health/ready >/dev/null; then
+              rollback
+            fi
+
+            sudo systemctl is-active --quiet knozo || rollback
+
+            echo "KNOZO PRODUCTION DEPLOYMENT SUCCESSFUL"
+            echo "Release: $RELEASE_ID"
