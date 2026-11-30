@@ -1,5 +1,25 @@
-import {mkdir,writeFile} from 'node:fs/promises';
-const unit=process.argv[2];if(!/^[A-Za-z0-9@_.-]{1,180}$/.test(unit||''))throw new Error('Invalid service name');
-const directory='/srv/knozo/backups/alerts';await mkdir(directory,{recursive:true,mode:0o700});
-const event={event:'operational_failure',unit,occurredAt:new Date().toISOString()};
-await writeFile(directory+'/last-failure.json',JSON.stringify(event)+'\n',{mode:0o600});console.error(JSON.stringify(event));
+
+import 'dotenv/config';
+import { createOpsAlertService } from '../services/opsAlertService.js';
+
+const unit = process.argv[2];
+
+try {
+    const alerts = createOpsAlertService();
+    const result = await alerts.fail(unit);
+
+    console.log(JSON.stringify({
+        event: 'operational_failure',
+        unit,
+        notification: result.deduplicated ? 'deduplicated' : 'sent',
+        ...result
+    }));
+} catch (error) {
+    console.error(JSON.stringify({
+        event: 'operational_alert_failed',
+        unit: unit || null,
+        code: error.code || 'OPS_ALERT_FAILED'
+    }));
+
+    process.exitCode = 1;
+}
