@@ -1,72 +1,34 @@
 import express from 'express';
 import * as contentControl from '../Controllers/contentControl.js';
+import * as integrationControl from '../Controllers/contentIntegrationControl.js';
 import { asyncHandler } from '../middleware/errorMiddleware.js';
 import requireAuth from '../middleware/requireAuth.js';
-import { getTickTickProjects } from '../utils/ticktick.js';
-import User from "../Models/User.js";
-
-import{createTickTickProject} from "../utils/ticktick.js";
 
 const router = express.Router();
 
-router.route("/")
-    .post(asyncHandler(contentControl.createContent));
-    // .get(asyncHandler(contentControl.getAllContents))
+router.get("/:contentId/sync-status", requireAuth, asyncHandler(integrationControl.getSyncStatus));
 
-router.get("/projects", requireAuth, async (req, res) =>
-{
-    const user = await User.findOne({ userId: req.user.userId });
-    const projects = await getTickTickProjects(user.tickTickAccessToken);
+router.post("/:contentId/sync/ticktick", requireAuth, asyncHandler(integrationControl.syncTickTick));
 
-    res.json({ status: "success", data: projects });
-});
+router.route("/").post(asyncHandler(contentControl.createContent));
 
+router.get("/projects", requireAuth, asyncHandler(integrationControl.listProjects));
 
-router.post(
-    "/projects",
-    requireAuth,
-    async (req, res, next) =>
-    {
-        try
-        {
-            const projectName = req.body.name?.trim();
-
-            if (!projectName)
-            {
-                return res.status(400).json(
-                {
-                    status: "error",
-                    message: "Project name is required"
-                });
-            }
-
-            const user = await User.findOne({userId: req.user.userId});
-
-            if (!user?.tickTickConnected ||!user?.tickTickAccessToken)
-            {
-                return res.status(401).json(
-                {
-                    status: "error",
-                    message:"TickTick account is not connected"
-                });
-            }
-
-            const project = await createTickTickProject(user.tickTickAccessToken,projectName);
-
-            return res.status(201).json(
-            {
-                status: "success",
-                data: project
-            });
-        }
-        catch (error)
-        {
-            next(error);
-        }
-    }
-);
+router.post("/projects", requireAuth, asyncHandler(integrationControl.createProject));
 
 router.get("/tags", requireAuth, asyncHandler(contentControl.getUserTags));
+
+router.get(
+    "/saved",
+    requireAuth,
+    asyncHandler(contentControl.getSavedByUrl)
+);
+
+router.post(
+    "/suggestions",
+    requireAuth,
+    asyncHandler(contentControl.getTagSuggestions)
+);
 
 router.get("/user/:userId", asyncHandler(contentControl.getContentByUserId));
 

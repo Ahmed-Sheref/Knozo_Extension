@@ -1,53 +1,82 @@
 import 'dotenv/config';
 import mongoose from 'mongoose';
 import app from './index.js';
-import { startWeeklyEmailCron } from './utils/weeklyEmail.js';
-import { startTelegramBot } from './utils/telegramBot.js';
-import { startWeeklyQuizCron } from './utils/weeklyQuiz.js';
+import { runtimeConfig } from './config/runtime.js';
+import { startImageCleanupCron } from './jobs/imageCleanup.js';
+import { startWeeklyEmailCron } from './jobs/weeklyEmail.js';
+import { startSummaryRetryCron } from './jobs/summaryRetry.js';
+import { reportPolarConfiguration } from './integrations/polar/polarClient.js';
+import outbox from './services/syncOutboxService.js';
+import weekly from './services/weeklyEmailService.js';
+import EmailDelivery from './Models/EmailDelivery.js';
+import ReadingEvent from './Models/ReadingEvent.js';
 
-// Load environment variables centrally
-// dotenv.config();
+let server;
 
-// dotenv.config({path: 'D:\\Programming\\Back_end\\ticktick_extension\\config.env'})
+const jobs = [];
 
-const DB = process.env.DATABASE;
+let stopping = false;
 
-console.log('[DB] DATABASE env variable:', DB ? 'Found' : 'NOT FOUND');
-console.log('[DB] DB value:', DB || 'undefined');
-
-const PORT = process.env.PORT || 3000;
-
-console.log(
-    "[ENV CHECK]",
+async function shutdown()
+{
+    if (stopping)
     {
-        jwtSecretExists: Boolean(process.env.JWT_SECRET),
-        jwtExpiresIn: process.env.JWT_EXPIRES_IN,
-        nodeEnv: process.env.NODE_ENV
+        return;
     }
-);
-mongoose.connect(DB).then(async (con) =>
+
+    stopping = true;
+    console.log(JSON.stringify({ event: 'shutdown_started' }));
+
+    const deadline = setTimeout(() => process.exit(1), 30000);
+
+    deadline.unref();
+
+    const drainJobs = Promise.all(jobs.map(job => job?.stop?.()));
+
+    if (server)
+    {
+        await new Promise(resolve => server.close(resolve));
+    }
+
+    await drainJobs;
+
+    // Give already claimed integration work a chance to finish before closing DB.
+    while (outbox.diagnostics.running)
+    {
+        await new Promise(resolve => setTimeout(resolve, 100));
+    }
+
+    await mongoose.disconnect();
+    clearTimeout(deadline);
+}
+
+process.once('SIGTERM', () => void shutdown());
+
+process.once('SIGINT', () => void shutdown());
+
+try
 {
-    console.log("[DB] MongoDB connection successful");
+    const config = runtimeConfig();
 
-    await startTelegramBot();
-
-    startWeeklyEmailCron();
-    startWeeklyQuizCron();
-    app.listen(
-        PORT,
-        "0.0.0.0",
-        () =>
-        {
-            console.log(`[SERVER] Server is running on port ${PORT}`);
-        }
-    );
-})
-.catch((error) =>
+    process.env.WEB_ORIGIN ||= config.webOrigin;
+    process.env.API_ORIGIN ||= config.apiOrigin;
+    reportPolarConfiguration();
+    await mongoose.connect(process.env.DATABASE, { dbName: config.dbName, serverSelectionTimeoutMS: 10000 });
+    await EmailDelivery.createIndexes();
+    await ReadingEvent.createIndexes();
+    await weekly.recoverAccepted();
+    jobs.push(startImageCleanupCron(), startWeeklyEmailCron(), startSummaryRetryCron(), outbox.start());
+    server = app.listen(config.port, config.host, () => console.log(JSON.stringify({ event: 'server_started', mode: config.mode, port: config.port })));
+    server.on('error', () =>
+    {
+        console.error('[SERVER] Listener unavailable');
+        process.exitCode = 1;
+        void shutdown();
+    });
+}
+catch (error)
 {
-    console.error(
-        "[DB] Connection Error:",
-        error
-    );
-    process.exit(1);
-});
-
+    console.error('[STARTUP] Configuration, database or background services unavailable');
+    process.exitCode = 1;
+    await shutdown();
+}

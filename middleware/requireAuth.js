@@ -9,46 +9,30 @@ const requireAuth = async (req, res, next) =>
 
         if (!authHeader || !authHeader.startsWith("Bearer "))
         {
-            return res.status(401).json(
-            {
-                status: "error",
-                message: "Missing authorization token"
-            });
+            return res.status(401).json({ status: "error", message: "Missing authorization token" });
         }
 
         const token = authHeader.split(" ")[1];
+        const payload = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
 
-        const payload = jwt.verify(token, process.env.JWT_SECRET);
-
-        const user = await User.findOne(
+        if (typeof payload.userId !== 'string' || !payload.userId)
         {
-            userId: payload.userId
-        });
-
-        if (!user)
-        {
-            return res.status(401).json(
-            {
-                status: "error",
-                message: "Invalid token user"
-            });
+            throw new Error('Invalid token subject');
         }
 
-        req.user =
-        {
-            userId: user.userId,
-            mongoId: user._id.toString()
-        };
+        const user = await User.findOne({ userId: payload.userId });
 
+        if (!user || (payload.authVersion || 0) !== (user.authVersion || 0))
+        {
+            return res.status(401).json({ status: "error", message: "Invalid token user" });
+        }
+
+        req.user = { userId: user.userId, mongoId: user._id.toString() };
         next();
     }
     catch (error)
     {
-        return res.status(401).json(
-        {
-            status: "error",
-            message: "Invalid or expired token"
-        });
+        return res.status(401).json({ status: "error", message: "Invalid or expired token" });
     }
 };
 

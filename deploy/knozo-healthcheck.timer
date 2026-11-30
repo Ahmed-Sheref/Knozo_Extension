@@ -1,0 +1,10 @@
+[Unit]
+Description=Check Knozo every five minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+Unit=knozo-healthcheck.service
+
+[Install]
+WantedBy=timers.target

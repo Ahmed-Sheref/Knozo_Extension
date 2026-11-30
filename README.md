@@ -1,308 +1,121 @@
-# TickTick Extension 🚀
+# Knozo
 
-<p align="center">
-  <img src="./extension/assets/hero-banner.png" width="100%" alt="TickTick Extension Banner">
-</p>
+**Capture knowledge. Return to it. Put it to use.**
 
-<p align="center">
-  <b>Turn Articles Into Smart Knowledge</b><br>
-  Save • Summarize • Organize • Learn Again
-</p>
+Knozo is a Chrome extension and personal reading library for useful articles, selections, notes, and images. Save while browsing, keep a copy in your library, and optionally send it to Notion or TickTick. Find saved ideas later, ask questions about your material, and return to older reading.
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Chrome-Extension-blue?style=for-the-badge" alt="Chrome Extension">
-  <img src="https://img.shields.io/badge/Node.js-Backend-green?style=for-the-badge" alt="Node.js Backend">
-  <img src="https://img.shields.io/badge/MongoDB-Database-darkgreen?style=for-the-badge" alt="MongoDB Database">
-  <img src="https://img.shields.io/badge/AI-Groq-orange?style=for-the-badge" alt="AI Groq">
-</p>
+[Open Knozo](https://knozo.tech/web/) · [Documentation](docs/README.md) · [Engineering review](docs/reviews/PRODUCTION_READINESS_2026-11-29.md)
 
----
+![Knozo dashboard with recently saved articles and library search](docs/images/dashboard.png)
 
-# 📌 Part 1 — Product & Business Vision
+## Why Knozo exists
 
-## 🌍 Overview
+Saving a useful link is easy. Finding it again, remembering why you saved it, and doing something with it are harder. Knozo connects capture, a searchable personal library, optional external destinations, and a gentle return to older reading.
 
-TickTick Extension is an AI-powered Chrome Extension + Backend API that helps users save useful online content and transform it into structured, reusable knowledge.
+The Knozo library remains the primary saved copy. A failed Notion or TickTick sync keeps the saved content available and shows the destination's status for review.
 
-Instead of losing valuable articles inside bookmarks, tabs, or saved posts, users can instantly turn any article into:
+## The experience
 
-- AI Summary
-- Smart Tags
-- Quiz Questions
-- TickTick Tasks
-- Weekly Digest Emails
-- Telegram Learning Quizzes
+1. **Capture:** save article text, a selection, a note, and supported images from the extension.
+2. **Choose destinations:** keep the item in Knozo and optionally send it to your connected Notion destination or TickTick list.
+3. **Rediscover:** browse your library, filter by source, or search titles and saved content.
+4. **Ask your library:** generate an answer from retrieved saved material. Arabic and English questions and content are supported; retrieval availability and relevance affect the answer.
+5. **Return to reading:** preview older eligible articles, open them, mark them finished, or postpone them. Opening and finishing are separate actions.
 
-This project combines **AI, productivity, automation, and knowledge management** into one complete workflow.
+| Capture and save feedback | Read and organize |
+| --- | --- |
+| ![Extension capture window and completed-save receipt](docs/images/extension.png) | ![Library with saved articles](docs/images/library.png) |
 
----
+## Current capabilities
 
-## ❌ The Problem
+- Google sign-in and an account-scoped library.
+- Text capture, tags, images, duplicate alerts, and durable save status.
+- Optional Notion and TickTick synchronization with retry and uncertain-write handling.
+- AI summaries and tag suggestions, with an output-language preference.
+- Word search and Atlas semantic retrieval when the configured index is ready.
+- Ask AI using retrieved saved context, with source links and usage limits.
+- Weekly reading selection, HTML email preview, reading preferences, and signed return links.
+- Light and dark themes, responsive dashboard views, and extension settings.
 
-People consume valuable content every day:
+Telegram and scheduled learning quizzes have been retired from the current product.
 
-- Blog posts
-- LinkedIn posts
-- Tutorials
-- Technical documentation
-- Research articles
-- Threads
+## Weekly reading email
 
-But in most cases they:
+The implemented template contains titles, short summaries, reading times, selection reasons, and links back to Knozo. Eligibility starts after seven days by default, excludes finished or postponed items, and limits each selection to three articles. Previewing sends no email.
 
-- forget what they read
-- never revisit saved content
-- lose important insights
-- keep messy bookmarks
-- gain no long-term value from reading
+![Actual weekly email template with illustrative articles](docs/images/weekly-email.png)
 
-So reading becomes temporary instead of useful.
+Screenshots use synthetic account and article data. The email image is a rendered example, not proof of delivery. [Image provenance](docs/images/README.md).
 
----
+## Release status
 
-## ✅ The Solution
+The application is deployed at **https://knozo.tech**, with the API at **https://knozo.tech/api/v1**. Hosting is operational; complete public-launch acceptance is pending. See the dated [engineering review](docs/reviews/PRODUCTION_READINESS_2026-11-29.md).
 
-TickTick Extension transforms passive reading into active learning.
+- Live checkout is deliberately unavailable until the real payment account is configured. Sandbox subscriptions do not grant production access.
+- Automatic weekly delivery remains disabled; the email preview is operational.
+- Google accepts the production callback URLs. Full owner sign-in and destination connection/save flows still need end-to-end acceptance.
+- Production image-upload CORS preflight succeeds; an actual browser upload/save still needs acceptance.
+- The extension has a production build but is not published in the Chrome Web Store.
+- Public privacy and terms pages still require the owner's details and review.
 
-With one click, users can:
+## Product limits
 
-- save an article instantly
-- generate an AI summary
-- generate relevant tags
-- generate a quiz for retention
-- create a TickTick task automatically
-- receive weekly reminders later
+Current code-defined limits, not a claim that paid subscriptions are available. Source: [config/plans.js](config/plans.js).
 
-This means every useful article becomes something organized, searchable, and worth revisiting.
+| Feature | Free | Pro configuration |
+| --- | --- | --- |
+| Saved articles and word search | Unlimited | Unlimited |
+| AI summaries | 10 per month | Unlimited |
+| Ask AI | 5 per day | 100 per day |
+| Meaning search | 5 per week | 200 per day |
+| Automatic weekly email | Preview only | Requires eligible subscription, opt-in, and operational delivery |
 
----
+Configured prices are USD 4.99 monthly and USD 31.99 yearly. Real billing is deferred. Ask AI retrieval uses the Ask allowance independently of the separate meaning-search allowance. [Readiness repairs and remaining owner setup](docs/reviews/READINESS_REPAIRS_2026-11-29.md).
 
-## 💼 Business Value
+## Run locally
 
-### For Developers
+Requires **Node.js 24+**, npm, and a MongoDB replica set or Atlas connection for transactional features.
 
-Save technical resources and revisit them later with summaries and quizzes.
-
-### For Students
-
-Turn learning materials into reviewable content.
-
-### For Professionals
-
-Build a personal second brain from daily reading.
-
-### For Productivity Users
-
-Convert useful content into actionable tasks.
-
----
-
-# 🖼 Product Preview
-
-## Hero Banner
-
-<p align="center">
-  <img src="./extension/assets/banner-main.png" width="100%" alt="Hero Banner">
-</p>
-
----
-
-## Save Articles While Browsing
-
-<p align="center">
-  <img src="./extension/assets/live-preview.png" width="100%" alt="Save Articles While Browsing">
-</p>
-
----
-
-## Extension Popup UI
-
-<p align="center">
-  <img src="./extension/assets/popup-ui.png" width="55%" alt="Extension Popup UI">
-</p>
-
----
-
-## 🔥 Main Features
-
-### 📥 Smart Capture
-
-- Save any page instantly
-- Capture title and URL
-- Capture article or selected text
-- Fast popup workflow
-
-### 🧠 AI Engine
-
-- AI summary generation
-- smart tag generation
-- quiz generation for retention
-- structured content enrichment
-
-### ✅ TickTick Sync
-
-- OAuth login
-- account connection
-- automatic task creation
-
-### 📧 Weekly Digest
-
-- email reminders
-- saved content recap
-- better long-term retention
-
-### 🤖 Telegram Bot
-
-- quiz delivery
-- weekly learning notifications
-- re-engagement flow
-
----
-
-## 🧠 Why This Project Is Strong
-
-This is not a basic CRUD project.
-
-It solves a real problem using multiple integrated systems:
-
-- browser extension engineering
-- backend API architecture
-- OAuth integration
-- AI content processing
-- automation workflows
-- notification systems
-- knowledge retention features
-
-This project demonstrates both **technical depth** and **real product thinking**.
-
----
-
-# ⚙️ Part 2 — Technical Section
-
-## 🛠 Tech Stack
-
-### Frontend
-- HTML
-- CSS
-- JavaScript
-- Chrome Extension APIs
-- Manifest V3
-
-### Backend
-- Node.js
-- Express.js
-
-### Database
-- MongoDB
-- Mongoose
-
-### AI
-- Groq API
-- Llama Models
-
-### Integrations
-- TickTick OAuth2
-- Telegram Bot API
-- Nodemailer
-
-### Automation
-- node-cron
-
----
-
-## 🔐 Engineering Concepts Used
-
-- RESTful API Design
-- Modular Architecture
-- Async Error Handling
-- Validation Layers
-- OAuth2 Flow
-- Secure Token Handling
-- MongoDB Schema Design
-- Scheduled Jobs
-- Webhooks
-- Environment Variables
-
----
-
-## 🚀 Technical Challenges Solved
-
-- Chrome extension to backend communication
-- OAuth redirect flow handling
-- user identity persistence
-- AI response parsing
-- scheduled weekly automations
-- Telegram webhook deployment
-- content processing pipeline consistency
-
----
-
-## 📂 Suggested Project Structure
-
-```text
-TickTick_Extension/
-│── client/
-│   ├── popup.html
-│   ├── popup.js
-│   ├── styles.css
-│   └── manifest.json
-│
-│── server/
-│   ├── routes/
-│   ├── controllers/
-│   ├── models/
-│   ├── middlewares/
-│   ├── utils/
-│   └── app.js
-│
-│── assets/
-│   ├── hero-banner.png
-│   ├── banner-main.png
-│   ├── live-preview.png
-│   └── popup-ui.png
-│
-│── README.md
+```sh
+npm ci
 ```
 
----
+Copy [.env.example](.env.example) to a private `.env` and supply your credentials. Keep local origins and OAuth callbacks separate from the production server environment. Never commit keys or database connection strings.
 
-## 📡 Example Workflow
+```sh
+npm run dev
+```
 
-1. User opens an article while browsing
-2. User clicks the extension
-3. The extension captures title, URL, and article text
-4. Backend receives the content
-5. AI generates summary, tags, and quiz
-6. Data is saved in MongoDB
-7. A TickTick task can be created
-8. Content can later appear in weekly email or Telegram quiz
+The local dashboard is normally `http://localhost:3000/web/`. Running the backend locally does not change an installed extension's API configuration.
 
----
+## Build and load the extension
 
-## 📈 Future Improvements
+The checked-in extension configuration points to the deployed site. Build an explicit development copy to use localhost:
 
-- dashboard for saved knowledge
-- search across stored content
-- spaced repetition engine
-- recommendations based on saved topics
-- analytics for learning activity
-- multi-user workspace
-- mobile app support
+```sh
+node scripts/build-extension.mjs development
+node scripts/build-extension.mjs production
+```
 
----
+Outputs are created under `.tmp/artifacts`; existing output directories are not overwritten. An optional second argument selects a fresh output path within that directory. Production defaults to the root domain for both dashboard and API; explicit HTTPS origins can be supplied to the build.
 
-## 👨‍💻 Author
+Open `chrome://extensions`, enable Developer mode, and use **Load unpacked** for the intended build directory. Reload after changing configuration, then close and reopen the capture window. A production build must open `https://knozo.tech/web/`.
 
-**Ahmed Sheref**
+## Verify changes
 
-Backend Developer building real systems with business value.
+```sh
+npm test
+npm run test:mongo
+npm run format:backend:check
+node scripts/verify-release-secrets.mjs
+```
 
-GitHub: [Ahmed-Sheref](https://github.com/Ahmed-Sheref)
+Some integration tests require a local `mongod`; the isolated Mongo runner uses temporary databases, not the production URI. Browser scripts require Playwright and Chrome. Recent full local results: **664 passing, four skipped** in the normal run; the four separate Mongo tests passed in the previously recorded isolated run. External-provider acceptance and the complete legacy browser harness are not all verified.
 
----
+## Architecture and operations
 
-# ⭐ Final Statement
+Express and Mongoose serve the API and vanilla JavaScript dashboard. The MV3 extension uses explicit public API configuration. MongoDB stores account-scoped content and job state; Atlas provides semantic retrieval; Groq handles AI; Cloudflare R2 stores images; Resend handles email; Polar supplies the subscription adapter.
 
-Most people read and forget.
+Production runs as one systemd-managed process behind Nginx with HTTPS. Releases use allowlisted artifacts, hashes, encrypted backups, and an atomic release link. GitHub Actions currently runs checks; pushing `develop` does **not** deploy or merge `master` automatically.
 
-**TickTick Extension helps users read once and keep the value forever.**
+See the [documentation index](docs/README.md), [environment guide](docs/ENVIRONMENT_SETUP.md), [deployment record](docs/PRODUCTION_DEPLOYMENT_2026-11-29.md), and [recovery guide](docs/ROLLBACK_GUIDE.md).

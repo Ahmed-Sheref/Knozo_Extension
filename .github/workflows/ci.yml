@@ -11,16 +11,20 @@ on:
 
 jobs:
   verify-actions:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
-          node-version: 22
+          node-version: 24
+          package-manager-cache: false
 
       - name: Check Node.js version
         run: node --version
@@ -31,6 +35,14 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Install isolated MongoDB test binary
+        run: |
+          curl -fsSL https://pgp.mongodb.com/server-8.0.asc | sudo gpg --dearmor -o /usr/share/keyrings/mongodb-server-8.0.gpg
+          echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/mongodb-server-8.0.gpg] https://repo.mongodb.org/apt/ubuntu noble/mongodb-org/8.0 multiverse' | sudo tee /etc/apt/sources.list.d/mongodb-org-8.0.list
+          sudo apt-get update -qq
+          sudo apt-get install -y mongodb-org-server
+          mongod --version
+
       - name: Check Server.js syntax
         run: node --check Server.js
 
@@ -40,5 +52,24 @@ jobs:
       - name: Run tests
         run: npm test
 
-      - name: Verify GitHub Actions
-        run: echo "GitHub Actions is working successfully"
+      - name: Verify isolated MongoDB transactions
+        run: npm run test:mongo
+
+      - name: Verify backend formatting
+        run: npm run format:backend:check
+
+      - name: Install browser
+        run: |
+          npx playwright install --with-deps chromium
+          echo "CHROME_PATH=$(node --input-type=module -e "import {chromium} from 'playwright'; console.log(chromium.executablePath())")" >> "$GITHUB_ENV"
+
+      - name: Verify dashboard and billing UI
+        run: |
+          node scripts/verify-web-library.mjs
+          node scripts/verify-polar-billing.mjs
+
+      - name: Verify production artifact and secrets
+        run: |
+          mkdir -p .tmp
+          node scripts/build-release.mjs production > .tmp/release-path.txt
+          node scripts/verify-release-secrets.mjs "$(cat .tmp/release-path.txt)"

@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily encrypted Knozo database snapshot
+
+[Timer]
+OnCalendar=*-*-* 02:00:00 UTC
+RandomizedDelaySec=15m
+Persistent=true
+Unit=knozo-backup.service
+
+[Install]
+WantedBy=timers.target

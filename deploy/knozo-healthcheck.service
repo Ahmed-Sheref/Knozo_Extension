@@ -1,0 +1,15 @@
+[Unit]
+Description=Verify public Knozo readiness
+After=network-online.target
+OnFailure=knozo-ops-alert@%n.service
+
+[Service]
+Type=oneshot
+User=azureuser
+WorkingDirectory=/srv/knozo/current
+Environment=DOTENV_CONFIG_PATH=/etc/knozo/knozo.env
+ExecStart=/opt/node-v24.22.3-linux-x64/bin/node scripts/check-production-health.mjs
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict

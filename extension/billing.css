@@ -1,0 +1,116 @@
+.billing-panel { text-align:left; min-width:0; }
+.billing-panel h3 { margin:0 0 8px; font:inherit; font-weight:700; }
+.billing-status { margin:0 0 8px; font-size:13px; line-height:1.5; }
+.billing-note { margin:0 0 12px; font-size:11px; opacity:.7; }
+.billing-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.billing-button { border:1px solid currentColor; border-radius:8px; background:transparent; color:inherit; padding:9px 11px; font:inherit; font-size:12px; cursor:pointer; }
+.billing-button:disabled { opacity:.5; cursor:default; }
+.billing-button:focus-visible { outline:2px solid currentColor; outline-offset:3px; }
+.billing-account { position:relative; }
+.workspace:has(.billing-account[open]) { z-index:20; }
+.billing-account summary { cursor:pointer; list-style:none; padding:9px 12px; border:1px solid var(--line, #dce5df); border-radius:10px; font-size:12px; }
+.billing-account > .billing-panel { position:absolute; z-index:40; right:0; top:45px; width:min(340px, calc(100vw - 32px)); padding:20px; border:1px solid var(--border, #dce5df); border-radius:14px; background:var(--surface, #fff); color:var(--ink, #1a1e1b); box-shadow:0 12px 32px #0002; }
+@media (max-width:700px) {
+    .topbar { flex-wrap:wrap; gap:10px; }
+    .header-actions { flex-wrap:wrap; min-width:0; max-width:100%; }
+    .billing-account > .billing-panel { position:fixed; right:16px; top:var(--billing-top, 70px); max-height:calc(100vh - var(--billing-top, 70px) - 16px); overflow:auto; }
+}
+
+/* Shared plan summary components used by the extension and dashboard. */
+.billing-heading {
+    margin: 0 0 10px;
+    color: var(--ink, inherit);
+    font-size: 15px;
+    line-height: 1.35;
+    font-weight: 750;
+}
+.billing-overview {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+    min-width: 0;
+    margin-bottom: 9px;
+}
+.billing-plan-name {
+    color: var(--ink, inherit);
+    font-size: 15px;
+    line-height: 1.35;
+    font-weight: 750;
+}
+.billing-plan-meta {
+    color: var(--muted, currentColor);
+    font-size: 12px;
+    line-height: 1.45;
+}
+.billing-status {
+    margin: 0 0 10px;
+    color: var(--muted, currentColor);
+    font-size: 12px;
+    line-height: 1.5;
+}
+.billing-status[data-state="past_due"],
+.billing-status[data-state="error"] {
+    color: var(--danger, #a33d35);
+}
+.billing-status[data-state="active"] {
+    color: var(--accent-text, var(--ink, currentColor));
+}
+.billing-usage {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+    margin: 0 0 12px;
+}
+.billing-usage-item {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    padding: 5px 8px;
+    border: 1px solid var(--line, #dce5df);
+    border-radius: 8px;
+    background: var(--soft, transparent);
+    color: var(--muted, currentColor);
+    font-size: 11px;
+    line-height: 1.35;
+}
+.billing-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 2px;
+}
+.billing-button--manage {
+    border: 1px solid var(--border, currentColor);
+    background: var(--surface, transparent);
+    color: var(--accent-text, var(--ink, currentColor));
+    font-weight: 700;
+}
+.billing-button--refresh {
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--muted, currentColor);
+}
+.billing-note {
+    margin: 8px 0 0;
+    color: var(--muted, currentColor);
+    font-size: 11px;
+    line-height: 1.45;
+}
+.billing-button:hover:not(:disabled) {
+    border-color: var(--accent, currentColor);
+}
+.billing-button:focus-visible {
+    outline: 2px solid var(--accent, currentColor);
+    outline-offset: 3px;
+}
+@media (max-width: 390px) {
+    .billing-actions {
+        align-items: stretch;
+    }
+    .billing-actions .billing-button {
+        flex: 1 1 auto;
+    }
+}
