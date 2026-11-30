@@ -1,4 +1,3 @@
-
 name: Knozo Production CD
 
 on:
@@ -302,8 +301,10 @@ jobs:
 
               ROLLBACK_LINK="/srv/knozo/current.rollback.$$"
 
-              ln -s "$PREVIOUS" "$ROLLBACK_LINK"
-              mv -Tf "$ROLLBACK_LINK" "$CURRENT"
+              # /srv/knozo is root-owned; create and replace the link via non-interactive sudo.
+              sudo -n rm -f "$ROLLBACK_LINK"
+              sudo -n ln -s "$PREVIOUS" "$ROLLBACK_LINK"
+              sudo -n mv -Tf "$ROLLBACK_LINK" "$CURRENT"
 
               sudo -n systemctl restart knozo
 
@@ -322,8 +323,10 @@ jobs:
 
             NEXT_LINK="/srv/knozo/current.next.$$"
 
-            ln -s "$RELEASE_DIR" "$NEXT_LINK"
-            mv -Tf "$NEXT_LINK" "$CURRENT"
+            # /srv/knozo is root-owned; create and replace the link via non-interactive sudo.
+            sudo -n rm -f "$NEXT_LINK"
+            sudo -n ln -s "$RELEASE_DIR" "$NEXT_LINK"
+            sudo -n mv -Tf "$NEXT_LINK" "$CURRENT"
 
             if ! sudo -n systemctl restart knozo; then
               rollback
