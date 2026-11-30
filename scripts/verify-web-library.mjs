@@ -1,3 +1,4 @@
+
 // Browser acceptance harness: in-memory accounts/content and simulated Google only.
 // Does not load dotenv, start Server.js, contact Google, or connect to MongoDB.
 import assert from "node:assert/strict";
@@ -21,7 +22,8 @@ f.app.get("/fixture/google", (req, res) => {
 
 try
 {
-    browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe" });
+    // Use Playwright's installed Chromium instead of a Windows-specific Chrome path.
+    browser = await chromium.launch({ headless: true });
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
     const page = await context.newPage();
     page.setDefaultTimeout(6000);
