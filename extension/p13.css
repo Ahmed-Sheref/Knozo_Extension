@@ -1,0 +1,817 @@
+@font-face{font-family:'Bricolage Grotesque';src:url('assets/bricolage-grotesque.woff2') format('woff2');font-weight:100 900;font-style:normal;font-display:swap}
+:root:not([data-theme=dark]){--ink:#1a1e1b;--muted:#5a6459;--subtle:#7e887d;--surface:#ffffff;--bg:#e7ebe2;--soft:#eef2e9;--border:#d5dccd;--line:#e1e6d8;--accent:#0e7c5f;--accent-text:#0b6a52;--accent-soft:#e0efe8;--honey:#c2913b;--action:#0e7c5f;--panel-bg:#f0efe8;--warning-text:#8a610f;--error:#b03a2e;--save-start:#12a17c;--connected:#169c7e;--shadow-sm:0 1px 2px rgb(26 30 27 / 5%),0 1px 3px rgb(26 30 27 / 7%);--shadow:0 2px 6px rgb(26 30 27 / 5%),0 14px 34px rgb(26 30 27 / 9%);--shadow-lg:0 30px 70px rgb(26 30 27 / 16%);--font:'Bricolage Grotesque','Segoe UI',system-ui,-apple-system,sans-serif}
+html,body{width:100%;min-width:0;max-width:none;height:100%;min-height:0}body{position:static;overflow:auto}#appView{height:auto;min-height:100%;width:min(460px,100%);max-width:460px;margin:auto;padding:14px 14px 20px;gap:10px;overflow:visible;border-radius:0}#appView{background:transparent;position:relative;z-index:1}html:not([data-theme=dark]) body:has(#appView){background:var(--panel-bg);font:14px/1.5 var(--font);color:var(--ink)}html:not([data-theme=dark]) body:has(#appView)::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;background:radial-gradient(60% 30% at 50% -6%,rgb(191 227 209 / 55%),transparent 70%),radial-gradient(45% 22% at 88% 0%,rgb(208 221 238 / 32%),transparent 70%)}html:not([data-theme=dark]) body:has(#appView)::after{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;background:url('assets/stardust.svg') no-repeat center/cover;opacity:.45}
+#appView .popup-header{background:transparent;border:0;min-height:0;padding:2px 4px 6px;box-shadow:none;border-radius:0}#appView .popup-header::after{display:none}#appView .brand-lockup{background:transparent;box-shadow:none}#appView .brand-lockup img{width:104px;height:auto}#appView .header-actions{gap:8px}#appView .header-actions .icon-button{width:32px;height:32px;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:var(--muted);box-shadow:var(--shadow-sm)}#appView:not(.settings-active) .p13-settings{display:none}#appView .main-scroll{padding:0;background:transparent;overflow:visible;flex:none}#panelSave{display:flex;flex-direction:column;gap:10px;max-width:none;width:100%}#panelSave [hidden]{display:none!important}.p13-sheet{border:1px solid var(--line);background:var(--surface);border-radius:18px;padding:10px 16px;box-shadow:0 1px 2px rgb(26 30 27 / 4%),0 16px 38px rgb(26 30 27 / 7%)}.p13-section{position:relative;padding:10px 0}.p13-section+.p13-section::before{content:"";position:absolute;top:0;left:2px;right:2px;height:1px;background:linear-gradient(90deg,transparent,var(--line) 12%,var(--line) 88%,transparent)}.p13-head{display:flex;align-items:center;gap:8px;width:100%;background:none;border:0;padding:2px;color:var(--ink);font-size:13px;font-weight:700;text-align:left}.p13-head svg{width:14px;height:14px;color:var(--accent);filter:none}.p13-head small{margin-left:auto;color:var(--muted);font-size:10px;font-weight:600}.p13-head svg:last-child{width:11px;color:var(--muted)}.p13-head[aria-expanded=false] svg:last-child{transform:rotate(-90deg)}.p13-body{margin-top:8px}.p13-label{display:block;font-size:10px;font-weight:700;letter-spacing:.8px;color:var(--muted);margin:8px 2px 4px}.p13-body #title{background:var(--soft);color:var(--ink);border:0;border-radius:12px;font-size:12px;font-weight:600;padding:8px 12px;height:auto;white-space:nowrap;text-overflow:ellipsis}.p13-info{display:flex;align-items:center;gap:8px;padding:8px 2px;min-width:0;font-size:12px;font-weight:600}.p13-info .p13-leading{color:var(--subtle);display:flex}.p13-info svg{width:13px;height:13px}.p13-info .p13-value{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.p13-section:first-child .p13-info{color:var(--muted);font-size:10.5px;font-weight:500}.p13-info input,.p13-info textarea{flex:1;min-width:0;border:1px solid var(--border);border-radius:12px;padding:8px;color:var(--ink);background:var(--soft)}.p13-edit{display:flex;align-items:center;gap:4px;border:1px solid var(--border);background:var(--surface);color:var(--accent-text);font-size:9.5px;font-weight:700;border-radius:8px;padding:4px 9px;flex:none}.p13-domain{display:flex;align-items:center;gap:8px;padding:3px 6px;color:var(--accent-text);font-size:11px}.p13-domain svg,.p13-notice svg{width:13px;height:13px;color:var(--accent)}.p13-notice{display:flex;align-items:center;gap:8px;border-radius:12px;padding:9px 12px;background:rgb(244 232 205 / 96%);color:var(--warning-text);font-size:10.5px;box-shadow:inset 0 0 0 1px rgb(194 145 59 / 18%)}.p13-notice svg{color:var(--warning-text)}.p13-notice a{margin-left:auto;border:1px solid rgb(194 145 59 / 25%);border-radius:8px;background:var(--surface);color:var(--accent-text);text-decoration:none;font-weight:650;padding:5px 11px}
+#panelSave #tagsField{margin:0;padding:0;border:0}#panelSave #tagsInputBox{display:flex;align-items:center;flex-wrap:wrap;gap:6px;background:var(--soft);border:0;border-radius:12px;padding:8px 12px;min-height:36px}#tagsInputBox .picker-leading-icon,#tagsInputBox .tag-picker-toggle,#tagsInputBox .tags-picker-value{display:none}#panelSave #tagInput{display:block;flex:1;min-width:80px;width:100px;padding:4px 0;font-size:11px;color:var(--ink);background:transparent;border:0}#panelSave .selected-tags-container{display:flex;flex-wrap:wrap;gap:5px}#panelSave .tag-chip{min-height:0;background:var(--accent-soft);color:var(--accent-text);border-radius:999px;font-size:11px;padding:3px 8px;gap:4px}#panelSave .tag-chip-text::before,.p13-suggest::before{content:'#';color:var(--accent);font-weight:800}#panelSave .tag-chip-remove{width:14px;height:14px}.p13-ai{margin-top:10px}.p13-ai-label{display:flex;align-items:center;gap:5px;color:var(--accent-text);font-size:10px;letter-spacing:1.1px;font-weight:700}.p13-ai-label span{width:16px;height:16px;display:grid;place-items:center;border-radius:8px;background:var(--accent-soft);box-shadow:0 0 8px rgb(14 124 95 / 25%)}.p13-ai-label svg{width:10px;height:10px;fill:var(--accent);stroke:none}.p13-suggestions{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.p13-suggest{border:1px dashed var(--border);border-radius:999px;background:var(--surface);color:var(--muted);font-size:10.5px;font-weight:600;padding:4px 11px}
+#destinationRows{display:flex;flex-direction:column;gap:0}#destinationRows .v2-destination-row{display:block;border:0;box-shadow:none;padding:8px 2px;background:transparent;border-radius:0}#destinationRows .v2-destination-row+.v2-destination-row{border-top:1px solid var(--line)}.p13-dest-line{display:flex;align-items:center;gap:10px}.p13-dest-identity{display:flex;align-items:center;gap:10px;flex:1;min-width:0}.p13-dest-identity .platform-logo{display:grid;place-items:center;width:18px;height:18px;border-radius:8px;background:var(--accent-soft);color:var(--accent-text);padding:4px;border:0}.p13-dest-identity .platform-logo svg{width:10px;height:10px}.p13-dest-identity .destination-copy strong{font-size:12px;font-weight:650;color:var(--ink)}.p13-dest-identity .destination-copy span{font-size:9.5px;color:var(--muted);white-space:normal}.p13-connected::before{content:"";display:inline-block;margin-right:5px;width:6px;height:6px;border-radius:999px;background:var(--connected);box-shadow:0 0 5px rgb(22 156 126 / 55%)}#destinationRows .destination-card{display:block;position:relative;width:34px;min-width:34px;height:20px;min-height:20px;border:0;padding:0;border-radius:999px;background:var(--border);box-shadow:none}#destinationRows .destination-card .selection-indicator{display:none}#destinationRows .destination-card::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:999px;background:var(--surface);box-shadow:0 1px 3px rgb(0 0 0 / 20%)}#destinationRows .destination-card[aria-checked=true]{background:var(--accent);box-shadow:inset 0 1px 2px rgb(0 0 0 / 15%),0 0 10px rgb(14 124 95 / 35%)}#destinationRows .destination-card[aria-checked=true]::after{left:auto;right:2px}#destinationRows #notionSaveConfig{display:block;width:auto;max-width:140px}#notionSaveConfig>.v2-field{display:none}#destinationRows #chooseNotionSaveDestinationBtn,#destinationRows #projectPickerBtn{display:flex;align-items:center;gap:5px;background:var(--soft);border:0;border-radius:8px;min-height:24px;padding:4px 8px;font-size:10px;font-weight:600;color:var(--muted);max-width:140px}#destinationRows #projectField{margin:0;width:110px;min-width:0}#destinationRows #projectFieldLabel,#destinationRows #projectField .picker-leading-icon{display:none}#destinationRows #projectSearchInput{font-size:10px;padding:0;min-width:0;color:var(--muted)}#destinationRows #projectPickerToggleBtn{width:14px;height:14px;min-width:0}#destinationRows #projectPickerToggleBtn svg,#destinationRows #chooseNotionSaveDestinationBtn svg{width:10px;height:10px}#panelSave .library-destination{border:0;border-radius:12px;background:var(--soft);padding:8px 12px;min-height:0;color:var(--muted);font-size:11px;font-weight:600}#panelSave .library-destination svg{width:14px;color:var(--accent)}#panelSave .destination-included{border-radius:8px;background:var(--accent-soft);color:var(--accent-text);font-size:9px;font-weight:700;letter-spacing:1px;padding:3px 7px}
+#appView:not(.settings-active) #appFooter{display:flex;flex-direction:column;gap:10px;padding:0;background:transparent;border:0;box-shadow:none;position:relative;overflow:visible}#appView:not(.settings-active) #saveActions{padding:0;margin:8px 0 0;background:none}#appView:not(.settings-active) #saveArticleBtn{display:flex;justify-content:center;align-items:center;gap:10px;position:relative;width:100%;min-height:0;border:0;border-radius:18px;padding:13px;background:linear-gradient(135deg,var(--save-start) 0%,var(--accent) 45%,var(--accent-text) 100%);color:var(--surface);font-size:15px;font-weight:700;box-shadow:0 12px 34px rgb(14 124 95 / 45%),0 2px 10px rgb(14 124 95 / 28%),0 0 24px rgb(14 124 95 / 18%),inset 0 1px 0 rgb(255 255 255 / 28%)}#saveArticleBtn::after{content:"";position:absolute;top:0;left:8%;right:8%;height:1px;background:linear-gradient(90deg,transparent,rgb(255 255 255 / 65%),transparent)}#saveArticleBtn .save-icon{width:26px;height:26px;padding:6px;border-radius:9px;background:rgb(255 255 255 / 16%)}#appView:not(.settings-active) #saveArticleBtn:disabled{opacity:.85}#appView:not(.settings-active) #statusBar.status-bar--info{display:none}#panelSave :focus-visible,#appFooter :focus-visible,.popup-header :focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#appView:not(.settings-active) #saveArticleBtn[data-state=success]{background:var(--accent);box-shadow:0 4px 14px rgb(14 124 95 / 20%);opacity:1}#saveArticleBtn[data-state=success]::after{display:none}#saveArticleBtn[aria-busy=true] .save-icon{width:14px;height:14px;padding:0;border:2px solid rgb(255 255 255 / 40%);border-top-color:var(--surface);background:none;border-radius:999px;animation:p13-spin .8s linear infinite}#saveArticleBtn[aria-busy=true] .save-icon use{display:none}@keyframes p13-spin{to{transform:rotate(360deg)}}#appView:not(.settings-active) #statusBar.status-bar--saving,#appView:not(.settings-active) #statusBar.status-bar--success{display:none}.p13-local-progress,#appView:not(.settings-active) #syncReceipt{display:block;width:100%;margin:0;padding:13px 14px;border:1px solid var(--border);border-radius:18px;box-shadow:var(--shadow);background:var(--surface);color:var(--ink)}.p13-local-head,#syncProgressHeading{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:700;color:var(--ink);margin:0 0 6px;padding:0}.p13-local-head small,.p13-step-meta{margin-left:auto;font-size:9.5px;color:var(--subtle);font-weight:650}.p13-local-step,#syncReceipt .sync-primary-step,#syncReceipt #notionSyncRow,#syncReceipt #ticktickSyncRow{display:flex;align-items:center;gap:9px;padding:8px 2px;border:0;border-radius:0;background:none;font-size:11.5px;font-weight:600;color:var(--ink);min-height:0;box-shadow:none}.p13-local-step+.p13-local-step,#syncReceipt #notionSyncRow,#syncReceipt #ticktickSyncRow{border-top:1px solid var(--line)}.p13-local-step small,#syncReceipt .sync-step-state{margin-left:auto;font-size:9.5px;font-weight:650;color:var(--accent-text)}#syncReceipt .sync-step-name{font-size:11.5px}.p13-spinner{display:inline-block;flex:none;width:14px;height:14px;border:2px solid rgb(14 124 95 / 18%);border-top-color:var(--accent);border-radius:999px;animation:p13-spin .8s linear infinite}.p13-step-dot{display:inline-block;width:7px;height:7px;border-radius:999px;background:var(--border);flex:none}#syncReceipt .sync-step-icon{width:18px;height:18px;border-radius:999px;display:grid;place-items:center;background:transparent;color:var(--muted);box-shadow:none}#syncReceipt .sync-step-icon svg{width:10px;height:10px}#syncReceipt .p13-done,#syncReceipt [data-state=synced] .sync-step-icon{background:var(--accent-soft);color:var(--accent-text)}#syncReceipt [data-state=queued],#syncReceipt [data-state=queued] .sync-step-state{color:var(--subtle)}#syncReceipt [data-state=failed] .sync-step-state,#syncReceipt [data-state=partial] .sync-step-state{color:var(--error)}#syncReceipt button[id$=SyncRetry]{color:var(--error);border:1px solid var(--error);border-radius:8px;background:var(--surface);font-size:10px;padding:4px 10px}#syncReceipt #openConfirmedNotionBtn,#syncReceipt #openConfirmedTickTickBtn,#syncReceipt #dismissSyncReceiptBtn{display:none}#syncReceipt .p13-open-home{display:block;text-align:center;font-size:11px;font-weight:650;color:var(--accent-text);text-decoration:none;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}#syncReceipt .p13-open-home[hidden],#appFooter [hidden],.p13-local-progress[hidden]{display:none!important}
+#panelSave #imageAttachments{border:0;border-top:1px solid var(--line);padding:0;background:none;box-shadow:none;margin:0;border-radius:0}.p13-image-row{display:flex;align-items:center;gap:8px;padding:8px 2px;font-size:11.5px;font-weight:600;color:var(--ink)}.p13-image-neutral{width:16px;height:16px;display:grid;place-items:center;background:var(--soft);color:var(--subtle);border-radius:8px}.p13-image-neutral svg{width:10px;height:10px}.p13-image-label{flex:1}.p13-image-add{background:var(--accent-soft);color:var(--accent-text);border:0;border-radius:8px;padding:4px 10px;font-size:9.5px;font-weight:700;flex:none}.p13-image-menu{background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow);padding:4px;margin:8px 0 0}.p13-menu-option{width:100%;display:flex;align-items:center;gap:10px;padding:9px 10px;border:0;background:transparent;color:var(--ink);font-size:11.5px;font-weight:600;text-align:left;border-radius:8px}.p13-menu-option svg{width:14px;height:14px;color:var(--accent)}.p13-menu-option:disabled{color:var(--subtle);opacity:1}.p13-menu-option:disabled svg{color:var(--subtle)}.p13-menu-option small{margin-left:auto;padding:3px 8px;border-radius:8px;background:var(--soft);font-size:10px;color:var(--muted)}.p13-menu-option:hover:not(:disabled){background:var(--soft)}.p13-clipboard-warning{color:var(--warning-text);background:rgb(194 145 59 / 10%);padding:8px 10px;border-radius:8px;font-size:10.5px;font-weight:600}.p13-page-picker{max-height:150px;overflow:auto;border-top:1px solid var(--line)}.p13-page-image{display:block;width:100%;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:0;background:var(--surface);color:var(--muted);padding:8px;font-size:11px}.p13-page-image:hover{background:var(--soft)}#panelSave #imageGrid:not([hidden]){display:flex;flex-direction:column;gap:4px;margin-top:4px}#panelSave .image-thumbnail{display:flex;align-items:center;gap:8px;min-width:0;width:100%;margin:0;padding:4px;border:0;background:transparent;box-shadow:none;position:static}#panelSave .image-thumbnail img{width:26px;height:26px;border-radius:8px;object-fit:cover}#panelSave .image-thumbnail figcaption{position:static;order:1;flex:1;font-size:10.5px;color:var(--ink);background:none;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;padding:0}#panelSave .image-remove{position:static;order:2;box-shadow:none;color:var(--muted);background:transparent;width:20px;height:20px;border:0}
+
+#appView .header-actions{padding:0;border:0;background:transparent}#appView .popup-header .brand-lockup{box-shadow:none;background:transparent}#panelSave .p13-section:nth-child(3) .p13-info .p13-leading{width:16px;height:16px;display:grid;place-items:center;border-radius:999px;background:var(--accent-soft);color:var(--accent-text);box-shadow:0 0 8px rgb(14 124 95 / 25%)}#panelSave .p13-section:nth-child(3) .p13-info .p13-leading svg{width:10px;height:10px}
+
+/* V2 hides the legacy library row; P13 promotes it to the always-included strip. */
+#panelSave #libraryDestination { display:block; }
+
+/* Fix (Nov 25): TickTick list menu readable + picker box shows the choice without editing. */
+#destinationRows #projectField{width:auto;max-width:170px}
+#destinationRows .picker-menu{left:auto;right:0;min-width:230px;max-width:280px}
+#destinationRows .picker-option-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal}
+#destinationRows #projectSearchInput{cursor:pointer}
+
+/* Round 2 (Nov 25): edit-in-place text, content/images split, Cedar picker states. */
+.p13-info:has(textarea:not([hidden])){flex-wrap:wrap}
+.p13-info textarea{flex:1 1 100%;width:100%;min-height:96px;max-height:240px;resize:vertical;font-family:inherit;font-size:12px;line-height:1.6}
+#panelSave #imageAttachments{margin-top:14px;padding-top:10px}
+.picker-option:hover,.picker-option.active{background:var(--accent-soft);color:var(--accent-text)}
+.picker-option-check{color:var(--accent)}
+.tag-suggestion-item:hover,.tag-suggestion-item.active{background:var(--accent-soft);color:var(--accent-text)}
+
+/* Welcome screen — Cedar identity */
+.welcome-version{color:var(--subtle)}
+.onboard-eyebrow{color:var(--accent-text);letter-spacing:1.8px;font-weight:800}
+.onboard-container h1{color:var(--ink);letter-spacing:-.02em}
+.onboard-container h1 span{background:linear-gradient(120deg,#12a17c,#0b6a52);-webkit-background-clip:text;background-clip:text;color:transparent}
+.onboard-lead{color:var(--muted)}
+.welcome-preview{background:linear-gradient(135deg,#12a17c 0%,#0e7c5f 48%,#0b6a52 100%);border-radius:18px;box-shadow:0 12px 34px rgb(14 124 95 / 30%),inset 0 1px 0 rgb(255 255 255 / 25%)}
+.preview-top{color:rgb(255 255 255 / 78%)}
+.preview-bookmark{background:rgb(255 255 255 / 16%);color:#fff}
+.preview-description{color:rgb(255 255 255 / 85%)}
+.preview-bottom{color:rgb(255 255 255 / 72%)}
+.welcome-action-copy strong{color:var(--ink)}
+.welcome-action-copy span{color:var(--subtle)}
+.google-auth-btn{border-radius:14px;box-shadow:var(--shadow-sm)}
+.google-auth-btn:hover:not(:disabled){background:var(--accent-soft);border-color:var(--accent)}
+.onboard-footer-note{color:var(--subtle)}
+
+/* Round 3: bigger, clearer brand on the welcome screen. */
+.onboard-container .brand-wordmark{width:150px;height:auto;display:block}
+
+/* Round 6 (Nov 25): popup welcome matches the dashboard sign-in card (no steps strip, tighter copy) */
+#onboardingView.full-screen-center{background:radial-gradient(80% 50% at 50% 0%,rgb(18 161 124 / 10%),transparent 70%),var(--bg)}
+.onboard-container{max-width:430px;background:var(--surface);border:1px solid var(--line);border-radius:24px;box-shadow:var(--shadow-lg);padding:42px 34px 34px;text-align:center;display:flex;flex-direction:column;align-items:center}
+.onboard-container .signin-logo{width:172px;height:auto;margin-bottom:26px}
+.welcome-heading{margin-top:0;text-align:center}
+.onboard-container h1{margin-top:0}
+.onboard-container .onboard-lead{margin:14px 0 26px}
+.onboard-container .google-auth-btn{width:100%}
+.onboard-container .onboard-footer-note{justify-content:center;margin-top:14px}
+
+/* Round 9 (Nov 25): Settings in the Cedar identity, a clear Back control, and Content & images as one list. */
+:root{--ink-0:var(--ink);--ink-1:var(--ink);--ink-2:var(--muted);--ink-3:var(--muted);--ink-4:var(--subtle);--blue:var(--accent);--blue-hover:var(--accent-text);--blue-soft:var(--accent-soft);--blue-ring:var(--accent);--action-hover:var(--accent-text);--bg-3:var(--soft);--bg-4:var(--border);--border-soft:var(--line);--green:var(--accent-text);--green-soft:var(--accent-soft);--red:var(--error);--red-soft:rgb(176 58 46 / 12%);--header-artwork:none;--header-base:transparent;--header-logo-base:transparent;--header-blue:transparent;--header-violet:transparent;--header-line-blue:transparent;--header-line-violet:transparent}
+#appView.settings-active #panelSettings.settings-panel{display:flex;flex-direction:column;gap:10px;max-width:none;margin:0;padding-top:0}
+#appView.settings-active .settings-intro{margin:2px 2px 0}
+#panelSettings .settings-intro h2{font-size:20px;letter-spacing:-.4px;color:var(--ink)}
+#panelSettings .settings-intro p{color:var(--muted)}
+#panelSettings .settings-card{border:1px solid var(--line);border-radius:18px;background:var(--surface);padding:14px 16px;box-shadow:0 1px 2px rgb(26 30 27 / 4%),0 12px 30px rgb(26 30 27 / 6%)}
+#panelSettings .settings-card-title{color:var(--ink);font-weight:700}
+#panelSettings .settings-title-icon:not(.notion-logo){display:grid;place-items:center;width:24px;height:24px;border-radius:8px;background:var(--accent-soft);color:var(--accent-text)}
+#panelSettings .settings-navigation .text-button{color:var(--accent-text);font-weight:650}
+.p13-back{display:none;flex:none;align-items:center;justify-content:center;width:32px;height:32px;padding:0;margin-right:8px;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:var(--muted);box-shadow:var(--shadow-sm)}
+.p13-back svg{width:16px;height:16px}
+.p13-back:hover{color:var(--accent-text);border-color:var(--accent)}
+#appView.settings-active .p13-back{display:inline-flex}
+#appView.settings-active .popup-header .brand-lockup{margin-right:auto}
+#appView .header-actions .icon-button[aria-expanded=true]{color:var(--accent-text);background:var(--accent-soft);border-color:var(--accent)}
+#panelSave #imageAttachments{border-top:0;margin-top:0;padding-top:0}
+
+/* Round 7 (Nov 25): real Cedar dark palette for the extension */
+[data-theme=dark]{--ink:#e9f0ea;--muted:#a5b4a8;--subtle:#82937f;--surface:#182720;--bg:#0f1a14;--soft:#1e2f26;--border:#2f4538;--line:#253931;--accent:#3bbf8f;--accent-text:#5cd3a8;--accent-soft:#173428;--honey:#d9b978;--action:#2fb386;--panel-bg:#0f1a14;--warning-text:#e5c98a;--error:#e08a7d;--save-start:#2fb386;--connected:#3bbf8f}
+[data-theme=dark] .p13-notice{background:rgb(217 185 120 / 13%);color:#e5c98a;box-shadow:inset 0 0 0 1px rgb(217 185 120 / 26%)}
+[data-theme=dark] .p13-notice svg{color:#e5c98a}
+[data-theme=dark] .p13-notice a{border-color:rgb(217 185 120 / 32%);background:transparent;color:var(--accent-text)}
+[data-theme=dark] .p13-clipboard-warning{color:#e5c98a;background:rgb(217 185 120 / 10%)}
+[data-theme=dark] #appView:not(.settings-active) #saveArticleBtn{background:linear-gradient(135deg,#17a97e 0%,#0f8a66 45%,#0b6a52 100%);color:#eafff6;box-shadow:0 10px 26px rgb(0 0 0 / 38%),inset 0 1px 0 rgb(255 255 255 / 12%)}
+[data-theme=dark] #saveArticleBtn::after{background:linear-gradient(90deg,transparent,rgb(255 255 255 / 30%),transparent)}
+[data-theme=dark] body:has(#appView){background:var(--panel-bg);color:var(--ink)}
+[data-theme=dark] body:has(#appView)::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;background:radial-gradient(60% 30% at 50% -6%,rgb(59 191 143 / 14%),transparent 70%)}
+[data-theme=dark] body:has(#appView)::after{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;background:url('assets/stardust.svg') no-repeat center/cover;opacity:.3}
+[data-theme=dark] .full-screen-center,[data-theme=dark] #onboardingView.full-screen-center{background:radial-gradient(80% 50% at 50% 0%,rgb(59 191 143 / 12%),transparent 70%),var(--bg)}
+
+/* Round 8 (Nov 25): TickTick picker reads as ONE pill, exactly like Notion's */
+#destinationRows #projectPickerBtn{align-items:center}
+#destinationRows #projectSearchInput{border:0;background:transparent;box-shadow:none;padding:6px 2px;min-height:24px;cursor:pointer}
+#destinationRows #projectSearchInput:focus,#destinationRows #projectSearchInput:focus-visible{outline:none;border:0;box-shadow:none}
+#destinationRows #projectPickerToggleBtn{background:transparent;border:0;box-shadow:none}
+#destinationRows #projectPickerToggleBtn:hover{background:transparent;color:var(--accent-text)}
+
+/* Round 9b (Nov 26): the add-list button returns, as a small + chip next to the picker */
+#destinationRows #openCreateProjectBtn{display:grid;place-items:center;width:24px;height:24px;min-width:24px;padding:0;border:0;border-radius:8px;background:var(--accent-soft);color:var(--accent-text);cursor:pointer}
+#destinationRows #openCreateProjectBtn svg{width:12px;height:12px}
+#destinationRows #openCreateProjectBtn:hover{background:var(--accent);color:#fff}
+#destinationRows #openCreateProjectBtn:disabled{opacity:.5;cursor:default}
+#destinationRows #openCreateProjectBtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#panelSave #projectCreatePanel{margin:6px 0 0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--soft)}
+#panelSave #projectCreatePanel .project-create-copy strong{font-size:11.5px;color:var(--ink)}
+#panelSave #projectCreatePanel .project-create-copy span{display:block;font-size:10px;color:var(--muted);margin-top:2px}
+#panelSave #projectNameInput{width:100%;margin-top:8px;border:1px solid var(--border);border-radius:10px;padding:7px 10px;font-size:11px;color:var(--ink);background:var(--surface)}
+#panelSave .project-create-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
+#panelSave .project-create-cancel{border:1px solid var(--border);background:var(--surface);color:var(--muted);border-radius:8px;font-size:10px;font-weight:600;padding:5px 12px;cursor:pointer}
+#panelSave .project-create-confirm{border:0;background:var(--accent);color:#fff;border-radius:8px;font-size:10px;font-weight:700;padding:5px 12px;cursor:pointer}
+
+/* The create-list panel takes the full row width under the picker */
+#destinationRows .p13-dest-line{flex-wrap:wrap}
+
+/* Round 11 (Nov 26): both destination rows share one grid so the pills align exactly */
+#destinationRows .p13-dest-line{display:grid;grid-template-columns:minmax(0,1fr) 156px 34px;align-items:center;gap:10px}
+#destinationRows .p13-dest-identity{grid-column:1;grid-row:1;min-width:0}
+#destinationRows .p13-dest-identity .destination-copy{min-width:0}
+#destinationRows .p13-dest-identity .destination-copy span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#destinationRows #notionSaveConfig,#destinationRows #projectField{grid-column:2;grid-row:1;width:100%;max-width:none;margin:0}
+#destinationRows #chooseNotionSaveDestinationBtn{width:100%;max-width:none;justify-content:space-between}
+#destinationRows .destination-card{grid-column:3;grid-row:1}
+#destinationRows .project-picker-row{display:flex;gap:8px;align-items:center;width:100%;max-width:none}
+#destinationRows .project-picker-main{flex:1;min-width:0}
+#destinationRows #projectPickerBtn{width:100%;max-width:none;height:36px;min-height:36px;box-sizing:border-box;cursor:pointer}
+#destinationRows #openCreateProjectBtn{display:flex;align-items:center;justify-content:center;flex:none;width:36px;min-width:36px;height:36px;border:1px solid var(--line);box-sizing:border-box}
+#destinationRows #projectField.create-open{grid-column:2;grid-row:1;width:100%;max-width:none;position:relative}
+#destinationRows #projectCreatePanel{width:100%;box-sizing:border-box}
+#destinationRows .p13-dest-line{align-items:start}
+#destinationRows .p13-dest-line>.p13-dest-identity,#destinationRows .p13-dest-line>.destination-card{align-self:start;margin-top:8px}
+#destinationRows #projectSearchInput[readonly]{caret-color:transparent;cursor:pointer;user-select:none}
+#destinationRows #projectPickerBtn.open #projectSearchInput{caret-color:var(--ink);cursor:text;user-select:text}
+#destinationRows .picker-control:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+
+/* Approved solid-card capture layout. All extension overrides stay in this file. */
+:root:not([data-theme=dark]){--bg:#eef1ea;--panel-bg:#eef1ea;--surface:#fff;--soft:#f1f3ee;--ink:#1b1f1c;--muted:#5e665f;--subtle:#5e665f;--accent:#0e7c5f;--accent-text:#0e7c5f;--accent-soft:#e1efe9;--border:rgba(20,40,30,.12);--line:rgba(20,40,30,.08);--honey:#c2913b;--shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(20,40,30,.06)}
+:root[data-theme=dark]{--bg:#101b15;--panel-bg:#101b15;--surface:#19271f;--soft:#22332a;--ink:#edf2ed;--muted:#b5c1b7;--subtle:#b5c1b7;--accent:#5cd3a8;--accent-text:#5cd3a8;--accent-soft:#203e30;--border:#3a5142;--line:#304538;--honey:#d9b978;--shadow:0 1px 2px rgba(0,0,0,.12),0 8px 24px rgba(0,0,0,.15)}
+html body:has(#appView){background:var(--panel-bg);color:var(--ink);font:15px/1.5 var(--font);overflow:hidden}
+html body:has(#appView)::before,html body:has(#appView)::after{display:none!important}
+html #appView{height:100dvh;min-height:0;max-height:100dvh;padding:16px 16px 0;gap:10px;overflow:hidden;display:flex;flex-direction:column}
+html #appView .popup-header{flex:none;padding:2px 2px 4px;gap:8px}
+html #appView .brand-lockup{flex:1;min-width:0}
+html #appView .brand-lockup img{width:104px;max-width:100%}
+html #appView .header-actions{gap:6px;flex:none}
+html #appView .header-actions .icon-button{width:34px;height:34px;border-radius:12px;border:1px solid var(--border);box-shadow:none}
+html #appView .main-scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:0 0 14px;scrollbar-width:thin;scrollbar-color:var(--border) transparent;overscroll-behavior:contain}
+html #panelSave{gap:12px}
+html .p13-domain{font-size:13px;padding:0 4px 2px}
+html .p13-domain>svg{display:none}
+.p13-domain::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--accent);flex:none}
+html .p13-sheet{padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;display:flex;flex-direction:column;gap:12px}
+html .p13-section{padding:16px;border:1px solid var(--line);border-radius:16px;background:var(--surface);box-shadow:var(--shadow)}
+html .p13-section+.p13-section::before{display:none}
+html .p13-head{font-size:12px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;padding:0;color:var(--muted)}
+html .p13-head>svg:first-child{display:none}
+html .p13-head small{font-size:13px;letter-spacing:0;text-transform:none;font-weight:400}
+html .p13-body{margin-top:12px}
+html .p13-label{font-size:12px;letter-spacing:.06em;margin:10px 0 6px;font-weight:500}
+html .p13-label:first-child{margin-top:0}
+html #panelSave .p13-body #title{font-size:15px;font-weight:500;min-height:42px;padding:10px 12px;background:var(--soft);border-radius:12px}
+html .p13-info{background:var(--soft);border-radius:12px;padding:10px 12px;font-size:14px;font-weight:400;align-items:flex-start;gap:8px}
+html .p13-section:first-child .p13-info{font-size:13px}
+html .p13-info>.p13-leading{display:none!important}
+html .p13-info .p13-value{font-size:14px;line-height:1.6;white-space:normal;overflow-wrap:anywhere;min-width:0}
+html .p13-info .p13-edit{font-size:13px;min-height:30px;padding:4px 6px;background:var(--surface)}
+html .p13-info input,html .p13-info textarea{font-size:15px;background:var(--soft);border:0}
+html .p13-info textarea{flex-basis:100%}
+html #panelSave #tagsInputBox{background:var(--soft);border:0;border-radius:12px;min-height:42px;padding:8px 10px;box-shadow:none}
+html #panelSave #tagInput{font-size:14px;min-height:30px}
+html .tag-chip,html .selected-tag,html .p13-suggest{font-size:13px;border-radius:20px;padding:6px 10px;color:var(--accent-text);background:var(--accent-soft)}
+html .p13-suggest{border:1px dashed var(--border);background:var(--surface);box-shadow:none}
+html .p13-suggest::before{content:none}
+html .p13-ai{margin-top:10px;padding-top:0;border:0}
+html .p13-ai-label{display:none}
+html .p13-suggestion-hint{font-size:13px;line-height:1.6;color:var(--muted);margin-top:10px}
+html .p13-image-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+html .p13-image-neutral{display:none}
+html .p13-image-label{font-size:13px;color:var(--muted);order:2;flex:1 1 100%}
+html #panelSave .p13-image-add{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;border:1px dashed var(--border);border-radius:12px;padding:10px 12px;background:var(--soft);color:var(--muted);font-size:14px;text-align:left}
+html #panelSave #imageCount{margin-left:auto;font-size:13px;color:var(--muted)}
+html .p13-menu-option,html .p13-page-image,html .p13-clipboard-warning{font-size:13px;min-height:40px}
+html .p13-image-menu{position:static;box-shadow:none;background:var(--surface);border:1px solid var(--border);margin-top:8px;border-radius:12px}
+html #destinationRows .p13-dest-line{grid-template-columns:minmax(70px,1fr) minmax(130px,156px) 34px;gap:8px}
+html #destinationRows .p13-dest-identity .destination-copy strong{font-size:14px}
+html #destinationRows .p13-dest-identity .destination-copy span{font-size:13px;white-space:normal}
+html #destinationRows .p13-dest-identity .platform-logo{width:30px;height:30px;padding:6px;flex:none}
+html #destinationRows .p13-dest-identity .platform-logo svg{width:18px;height:18px}
+html .p13-connected::before{box-shadow:none}
+html #destinationRows #chooseNotionSaveDestinationBtn,html #destinationRows #projectPickerBtn{font-size:13px;min-height:36px;padding:6px 8px;max-width:none;background:var(--soft);border-radius:10px}
+html #destinationRows #projectSearchInput{font-size:13px}
+html #destinationRows #openCreateProjectBtn{background:var(--soft);box-shadow:none;border-color:var(--border)}
+html #destinationRows .destination-card[aria-checked=true]{background:var(--action);box-shadow:none}
+html #panelSave #projectCreatePanel .project-create-copy strong,html #panelSave #projectCreatePanel .project-create-copy span,html #panelSave #projectNameInput,html #panelSave .project-create-actions button{font-size:13px}
+html #panelSave .library-destination{font-size:13px;padding:10px;margin-top:12px}
+html #panelSave .destination-included{font-size:12px;letter-spacing:.04em}
+html #appView .app-footer{flex:none;position:relative;inset:auto;display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:12px 0 14px;margin:0;background:var(--panel-bg);border:0;border-top:1px solid var(--line);box-shadow:none;max-height:45dvh;overflow-y:auto}
+html #appView .save-actions{width:100%;margin:0;padding:0;flex:none}
+html #appView:not(.settings-active) #saveArticleBtn{width:100%;height:44px;min-height:44px;border-radius:12px;background:var(--action)!important;color:#fff;box-shadow:none!important;font-size:15px;animation:none;padding:10px 16px}
+html #saveArticleBtn::before,html #saveArticleBtn::after{display:none!important}
+html #saveArticleBtn .save-icon{display:none}
+.capture-plan-footer{display:flex;align-items:flex-start;gap:12px;justify-content:space-between;font-size:13px;line-height:1.5;color:var(--muted)}
+.capture-plan-footer a{flex:none;color:var(--accent-text);font-weight:600;text-decoration:none}
+.capture-plan-button{display:flex;align-items:center;justify-content:center;border:0;min-height:34px;padding:6px 12px;font:600 13px var(--font);border-radius:12px;background:var(--action);color:#fff}
+.capture-plan-button.is-pro{background:var(--honey);color:#241c0e}
+html #appView.settings-active .app-footer{display:none}
+html #appView #statusBar{max-height:24dvh;overflow:auto;font-size:13px}
+html #appView .settings-card{background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);border-radius:16px}
+html #appView :is(.settings-helper,.settings-meta-label,.settings-meta-value,.settings-intro p,.status-pill,.p13-notice,.image-error,.attachment-help,.field-help,.field-error){font-size:13px}
+html #appView .billing-panel .billing-button{font-size:13px;border-radius:12px;min-height:40px}
+html #appView .billing-panel .billing-note,html #appView .billing-panel .billing-status{font-size:13px}
+html #onboardingView{background:var(--panel-bg);overflow-y:auto}
+html #onboardingView .onboard-container h1 span{background:none;color:var(--accent-text)}
+html #onboardingView .welcome-preview,html #onboardingView .signin-button{background:var(--action);box-shadow:none}
+html #panelSave :is(input,textarea):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(max-width:390px){html #appView{padding-inline:12px}html .p13-section{padding:14px}html #appView .brand-lockup img{width:86px}html #appView .header-actions{gap:4px}html .capture-plan-button{padding-inline:8px}html #destinationRows .p13-dest-line{grid-template-columns:minmax(0,1fr) 138px 34px;gap:6px}html #destinationRows .p13-dest-identity{gap:6px}html #destinationRows .p13-dest-identity .platform-logo{display:none}html .p13-head small{font-size:13px}html #panelSave .destination-included{letter-spacing:0}}
+html #appView:not(.settings-active) #appFooter{flex:none;position:relative;display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:12px 0 14px;margin:0;background:var(--panel-bg);border:0;border-top:1px solid var(--line);box-shadow:none;max-height:45dvh;overflow-y:auto}
+html #appView #appFooter>#saveActions{order:1;margin:0;padding:0}
+html #appView #appFooter>.capture-plan-footer{order:2}
+html #appView #appFooter>#statusBar{order:3}
+html #appView #appFooter>.p13-local-progress,html #appView #appFooter>#syncReceipt{order:4;flex:none;max-height:20dvh;overflow:auto}
+:root[data-theme=dark]{--action:#0e7c5f}
+.capture-plan-footer{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px}
+.capture-plan-footer #capture-plan-status{grid-column:1;grid-row:1}
+.capture-plan-footer #capture-plan-link{grid-column:2;grid-row:1/3}
+.capture-plan-footer #capture-summary-usage{grid-column:1;grid-row:2;font-size:13px;color:var(--muted)}
+.summary-limit-notice{font-size:13px;line-height:1.5;color:var(--muted);margin:0;order:3}
+.summary-limit-notice a{color:var(--accent-text);font-weight:600}
+.p13-notice{flex-wrap:wrap}
+.p13-notice .duplicate-save-again{font:inherit;border:1px solid var(--border);background:var(--surface);color:var(--accent-text);border-radius:8px;padding:6px 8px;min-height:32px}
+
+/* Compact capture and settings refinement — Nov 27 */
+html #appView {
+    padding: 12px 14px 0;
+}
+html #appView .main-scroll {
+    padding-bottom: 8px;
+}
+html #panelSave {
+    gap: 8px;
+}
+html .p13-sheet {
+    gap: 8px;
+}
+html .p13-section {
+    padding: 12px;
+    border-radius: 14px;
+    box-shadow: 0 1px 2px rgb(26 30 27 / 4%), 0 6px 18px rgb(26 30 27 / 5%);
+}
+html .p13-body {
+    margin-top: 8px;
+}
+html .p13-label {
+    margin: 8px 0 5px;
+    font-size: 10.5px;
+}
+
+/* Keep auto-filled URLs compact. The full value remains available on hover,
+   and the adjacent Edit button opens the existing inline editor. */
+html .p13-section:first-child .p13-info {
+    align-items: center;
+    gap: 7px;
+    min-height: 32px;
+    padding: 6px 8px;
+    border-radius: 9px;
+}
+html .p13-section:first-child .p13-info .p13-leading {
+    display: flex !important;
+    flex: none;
+}
+html .p13-section:first-child .p13-info .p13-value {
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    overflow-wrap: normal;
+    font-size: 11.5px;
+    line-height: 1.35;
+}
+html .p13-section:first-child .p13-info .p13-edit {
+    flex: none;
+    min-height: 26px;
+    padding: 4px 7px;
+    gap: 4px;
+    border-radius: 7px;
+    font-size: 10.5px;
+}
+html .p13-section:first-child .p13-info .p13-edit svg {
+    width: 11px;
+    height: 11px;
+}
+
+/* The personal-library strip stays visible, but no longer reads as a full card. */
+html #panelSave .library-destination {
+    min-height: 32px;
+    margin-top: 6px;
+    padding: 6px 9px;
+    gap: 7px;
+    border-radius: 10px;
+    font-size: 11.5px;
+}
+html #panelSave .library-destination svg {
+    width: 14px;
+    height: 14px;
+}
+html #panelSave .destination-included {
+    font-size: 9px;
+    letter-spacing: .035em;
+}
+
+/* Smaller fixed action area: the primary action remains easy to find without
+   dominating the lower part of the side panel. */
+html #appView:not(.settings-active) #appFooter {
+    gap: 6px;
+    padding: 8px 0 9px;
+    max-height: 38dvh;
+}
+html #appView:not(.settings-active) #saveActions {
+    display: flex;
+    justify-content: center;
+}
+html #appView:not(.settings-active) #saveArticleBtn {
+    width: 100%;
+    height: 44px;
+    min-height: 44px;
+    align-self: center;
+    padding: 8px 14px;
+    gap: 8px;
+    border-radius: 10px;
+    font-size: 14px;
+}
+html #appView:not(.settings-active) #saveArticleBtn .save-icon {
+    display: block;
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    background: none;
+}
+html #appView:not(.settings-active) .capture-plan-footer {
+    gap: 1px 9px;
+    font-size: 11.5px;
+    line-height: 1.35;
+}
+html #appView:not(.settings-active) #capture-plan-status {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 11.5px;
+}
+html #appView:not(.settings-active) #capture-summary-usage {
+    font-size: 10.5px;
+}
+html #appView:not(.settings-active) #capture-plan-link {
+    font-size: 11px;
+}
+
+/* Settings: one back control, compact groups, lighter cards, clearer hierarchy. */
+#appView.settings-active .p13-back {
+    display: inline-flex;
+}
+#appView.settings-active .popup-header .brand-lockup {
+    margin-right: auto;
+}
+#appView.settings-active #panelSettings.settings-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    max-width: none;
+    margin: 0;
+    padding-top: 0;
+}
+#panelSettings .settings-intro {
+    align-items: center;
+    margin: 0 2px 2px;
+}
+#panelSettings .settings-intro h2 {
+    font-size: 18px;
+    line-height: 1.25;
+    letter-spacing: -.3px;
+    color: var(--ink);
+}
+#panelSettings .settings-intro p {
+    margin-top: 3px;
+    color: var(--muted);
+    font-size: 11.5px;
+    line-height: 1.4;
+}
+#panelSettings .settings-groups {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+}
+#panelSettings .settings-group {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-width: 0;
+}
+#panelSettings .settings-group-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0 2px;
+}
+#panelSettings .settings-group-heading h3 {
+    margin: 0;
+    color: var(--muted);
+    font-size: 10px;
+    line-height: 1.3;
+    font-weight: 750;
+    letter-spacing: .075em;
+    text-transform: uppercase;
+}
+#panelSettings .settings-group-heading span {
+    min-width: 0;
+    color: var(--subtle);
+    font-size: 10px;
+    line-height: 1.3;
+    text-align: right;
+}
+#panelSettings .settings-card {
+    min-width: 0;
+    padding: 11px 12px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--surface);
+    box-shadow: 0 1px 2px rgb(26 30 27 / 4%), 0 4px 12px rgb(26 30 27 / 4%);
+}
+#panelSettings .settings-card-header {
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+#panelSettings .settings-card-title {
+    min-width: 0;
+    gap: 8px;
+    color: var(--ink);
+    font-size: 12.5px;
+    line-height: 1.35;
+}
+#panelSettings .settings-title-icon:not(.notion-logo) {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 7px;
+    background: var(--accent-soft);
+    color: var(--accent-text);
+}
+#panelSettings .settings-title-icon svg {
+    width: 14px;
+    height: 14px;
+}
+#panelSettings .status-pill {
+    flex: none;
+    padding: 3px 7px;
+    font-size: 9.5px;
+}
+#panelSettings .settings-secondary-row {
+    align-items: center;
+    gap: 8px;
+    margin-top: 6px;
+}
+#panelSettings .settings-helper {
+    flex: 1 1 120px;
+    font-size: 11px;
+    line-height: 1.45;
+    color: var(--muted);
+}
+#panelSettings .settings-action-button,
+#panelSettings .btn {
+    min-height: 32px;
+    padding: 6px 10px;
+    border-radius: 9px;
+    font-size: 11.5px;
+}
+#panelSettings .settings-card .input {
+    min-width: 0;
+    min-height: 34px;
+    font-size: 12px;
+}
+#panelSettings .settings-card--account .account-details {
+    margin-top: 8px;
+}
+#panelSettings .settings-card--account .settings-secondary-row {
+    margin-top: 8px;
+}
+#panelSettings .capability-note {
+    margin-top: 7px;
+    padding-top: 7px;
+    font-size: 11px;
+    line-height: 1.45;
+}
+#panelSettings .billing-panel .billing-button {
+    min-height: 34px;
+    padding: 7px 10px;
+    border-radius: 9px;
+    font-size: 11.5px;
+}
+#panelSettings .billing-panel .billing-note,
+#panelSettings .billing-panel .billing-status {
+    font-size: 11px;
+}
+@media (max-width: 390px) {
+    html #appView {
+        padding-inline: 12px;
+    }
+    #panelSettings .settings-group-heading span {
+        max-width: 48%;
+    }
+}
+
+/* Final launch polish: TickTick list creation and settings hierarchy. */
+#destinationRows .p13-dest-create-host {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    margin-top: 10px;
+}
+#destinationRows .p13-dest-create-host #projectCreatePanel {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(190px, 1.1fr);
+    align-items: center;
+    column-gap: 20px;
+    row-gap: 9px;
+    margin: 0;
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--surface);
+    box-shadow: 0 5px 18px rgb(26 30 27 / 5%);
+}
+#destinationRows .p13-dest-create-host #projectCreatePanel .project-create-copy {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    min-width: 0;
+    margin: 0;
+    align-self: center;
+    gap: 5px;
+}
+#destinationRows .p13-dest-create-host #projectCreatePanel .project-create-copy strong {
+    color: var(--ink);
+    font-size: 14px;
+    line-height: 1.35;
+    font-weight: 700;
+}
+#destinationRows .p13-dest-create-host #projectCreatePanel .project-create-copy span {
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.5;
+}
+#destinationRows .p13-dest-create-host #projectNameInput {
+    grid-column: 2;
+    grid-row: 1;
+    width: 100%;
+    min-height: 40px;
+    margin: 0;
+    padding: 9px 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg, var(--surface));
+    color: var(--ink);
+    font-size: 13px;
+    box-sizing: border-box;
+}
+#destinationRows .p13-dest-create-host #projectNameInput:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+#destinationRows .p13-dest-create-host .project-create-actions {
+    grid-column: 2;
+    grid-row: 2;
+    justify-content: flex-end;
+    gap: 8px;
+    margin: 0;
+}
+#destinationRows .p13-dest-create-host .project-create-actions button {
+    min-height: 36px;
+    padding: 7px 14px;
+    border-radius: 9px;
+    font-size: 12px;
+    font-weight: 650;
+}
+#destinationRows .p13-dest-create-host .project-create-cancel {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--muted);
+}
+#destinationRows .p13-dest-create-host .project-create-confirm {
+    background: var(--action, var(--accent));
+    color: #fff;
+}
+#destinationRows .p13-dest-create-host .project-create-confirm:disabled {
+    opacity: .55;
+    cursor: not-allowed;
+}
+
+#panelSettings .settings-intro {
+    align-items: flex-start;
+    margin-bottom: 7px;
+}
+#panelSettings .settings-intro h2 {
+    font-size: 21px;
+    line-height: 1.2;
+    letter-spacing: -.45px;
+}
+#panelSettings .settings-intro p {
+    max-width: 34em;
+    margin-top: 5px;
+    font-size: 12.5px;
+    line-height: 1.5;
+}
+#panelSettings .settings-groups {
+    gap: 18px;
+}
+#panelSettings .settings-group {
+    gap: 9px;
+}
+#panelSettings .settings-group-heading {
+    align-items: baseline;
+    padding: 0 2px 7px;
+    border-bottom: 1px solid var(--line);
+}
+#panelSettings .settings-group-heading h3 {
+    color: var(--ink);
+    font-size: 13px;
+    line-height: 1.35;
+    font-weight: 750;
+    letter-spacing: -.12px;
+    text-transform: none;
+}
+#panelSettings .settings-group-heading span {
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.4;
+    text-align: right;
+}
+#panelSettings .settings-card {
+    padding: 14px 15px;
+    border-radius: 14px;
+    box-shadow: 0 1px 2px rgb(26 30 27 / 3%), 0 5px 16px rgb(26 30 27 / 4%);
+}
+#panelSettings .settings-card-title {
+    font-size: 13.5px;
+    line-height: 1.4;
+}
+#panelSettings .settings-secondary-row {
+    flex-wrap: wrap;
+    row-gap: 9px;
+}
+#panelSettings .settings-helper {
+    font-size: 12px;
+    line-height: 1.5;
+}
+#panelSettings .settings-action-button,
+#panelSettings .btn {
+    min-height: 36px;
+    padding: 7px 12px;
+    border-radius: 10px;
+    font-size: 12px;
+}
+#panelSettings .settings-card .input {
+    min-height: 38px;
+    font-size: 13px;
+}
+#panelSettings .billing-panel .billing-button {
+    min-height: 36px;
+    padding: 7px 12px;
+    border-radius: 10px;
+    font-size: 12px;
+}
+
+@media (max-width: 430px) {
+    #destinationRows .p13-dest-create-host #projectCreatePanel {
+        grid-template-columns: minmax(0, 1fr);
+        row-gap: 9px;
+        padding: 12px;
+    }
+    #destinationRows .p13-dest-create-host #projectCreatePanel .project-create-copy,
+    #destinationRows .p13-dest-create-host #projectNameInput,
+    #destinationRows .p13-dest-create-host .project-create-actions {
+        grid-column: 1;
+        grid-row: auto;
+    }
+    #panelSettings .settings-group-heading {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 2px;
+    }
+    #panelSettings .settings-group-heading span {
+        max-width: 100%;
+        text-align: left;
+    }
+}
+
+#destinationRows .p13-dest-create-host #projectCreatePanel[hidden] {
+    display: none !important;
+}
+
+#panelSettings .settings-group[hidden] {
+    display: none !important;
+}
+/* Keep secondary copy readable in both themes, including grouped settings. */
+html #panelSettings :is(.settings-helper,.settings-action-button,.btn,.settings-group-note,.settings-meta-value,.billing-note,.billing-status){font-size:13px}
+html #panelSettings .settings-meta-label{font-size:12px;letter-spacing:.06em}
+html #panelSettings .settings-helper{color:var(--muted)}
+/* Stable preview geometry: recovery messages never compete with article text. */
+html #panelSave .p13-article{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:10px;height:auto;min-height:0}
+html #panelSave .p13-article>.p13-value{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;max-height:6.4em;min-width:0}
+html #panelSave .p13-article>.p13-edit{grid-column:2;grid-row:1}
+html #panelSave .p13-article>.capture-recovery{grid-column:1/-1;margin:0;font-size:13px;line-height:1.6}
+html #panelSave .p13-article.is-empty:has(.capture-recovery:not([hidden]))>.p13-value{display:none}
+html #panelSave .p13-article.is-empty:not(.is-editing)>.capture-recovery{grid-column:1;grid-row:1}
+html #panelSave .p13-article.is-editing>textarea{grid-column:1/-1;width:100%;min-height:112px;height:160px;max-height:200px;resize:vertical;overflow-y:auto;box-sizing:border-box}
+html #panelSave .p13-info.is-editing{flex-wrap:wrap}
+html #panelSave .p13-info.is-editing>input{flex:1 1 100%;width:100%}
+.p13-edit-actions{display:flex;justify-content:flex-end;gap:8px;grid-column:1/-1;flex-basis:100%}
+.p13-edit-actions[hidden]{display:none!important}
+.p13-edit-actions button{min-height:34px;padding:6px 12px;border:1px solid var(--border);border-radius:9px;font:600 13px var(--font);background:var(--surface);color:var(--muted)}
+.p13-edit-actions .p13-edit-done{background:var(--action);color:#fff;border-color:transparent}
+html #panelSettings #billing-settings{padding:18px}
+html #billing-settings .billing-overview{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+html #billing-settings .billing-plan-name{font-size:18px;line-height:1.4}
+html #billing-settings .billing-plan-meta{font-size:13px;color:var(--muted)}
+html #billing-settings .billing-status{font-size:13px;line-height:1.6;margin:8px 0 14px;color:var(--muted)}
+html #billing-settings .billing-status[data-state=past_due],html #billing-settings .billing-status[data-state=error]{color:var(--error)}
+html #billing-settings .billing-usage{display:flex;flex-direction:column;gap:0;border-top:1px solid var(--line);margin:0 0 14px}
+html #billing-settings .billing-usage-item{display:flex;justify-content:space-between;align-items:baseline;gap:12px;border:0;border-bottom:1px solid var(--line);background:none;border-radius:0;padding:9px 0;font-size:13px;color:var(--muted)}
+html #billing-settings .billing-usage-item strong{font-size:13px;color:var(--ink);font-weight:500;text-align:right}
+html #billing-settings .billing-actions{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin:0}
+html #billing-settings .billing-button{min-height:40px;border-radius:10px;font-size:13px;padding:8px 14px}
+html #billing-settings .billing-button--manage{background:var(--action);color:#fff;border:1px solid transparent}
+html #billing-settings .billing-button--refresh{border:1px solid var(--border);background:var(--surface);color:var(--muted)}
+html #billing-settings .billing-email-button{display:block;margin:10px auto 0;min-height:30px;border:0;background:none;color:var(--accent-text);font:500 13px var(--font);padding:4px 8px;text-decoration:underline;text-underline-offset:3px}
+html #panelSettings .settings-group-heading span{display:none}
+html #appView #capture-plan-button.is-pro{background:var(--honey);color:#241c0e;border-color:transparent;box-shadow:none}
+html #destinationRows .destination-card{height:24px;min-height:24px}
+html #destinationRows .destination-card::after{top:4px}
+/* Readable semantic text and touch controls retain the existing Knozo palette. */
+:root:not([data-theme=dark]) { --accent-text:#0b6a52; --blue:#0b6a52; --red-soft:#fce8e5; }
+@media (pointer:coarse) {
+  html #appView .header-actions .icon-button { width:44px; height:44px; }
+  html #chooseImagesBtn, html .p13-image-add { min-width:44px; min-height:44px; }
+}
+/* Back already navigates from Settings; avoid a duplicate settings control. */
+html #appView.settings-active #tabSettings { display:none; }
+@media(max-width:390px) {
+  html #appView.settings-active .brand-lockup { min-width:72px; }
+  html #appView.settings-active .brand-lockup img { width:72px; }
+}
+html #panelSettings .settings-context-help { margin-top:8px; font-size:12px; color:var(--muted); }
+html #panelSettings .settings-context-help summary { cursor:pointer; }
+html #ai-preferences-card { display:grid; gap:8px; }
+html #ai-preferences-card > h3 { display:none; }
+html #panelSettings .settings-group { border-bottom:1px solid var(--line); padding-bottom:12px; }
+html #panelSettings .settings-card { box-shadow:none; border:0; border-radius:0; background:transparent; padding:8px 2px 12px; }
+
+/* ===== Popup settings redesign (approved Nov 29) ===== */
+#panelSettings .settings-groups{display:flex;flex-direction:column;gap:12px}
+#panelSettings .s-group{background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow-sm);overflow:hidden}
+#panelSettings .s-group > .s-head{display:flex;gap:11px;align-items:center;padding:14px 16px 11px}
+#panelSettings .s-ico{width:32px;height:32px;border-radius:9px;background:var(--accent-soft);color:var(--accent-text);display:grid;place-items:center;flex:none}
+#panelSettings .s-ico svg{width:16px;height:16px}
+#panelSettings .s-head h3{font-size:13.5px;font-weight:650;letter-spacing:-.2px;margin:0}
+#panelSettings .s-head p{color:var(--subtle);font-size:10.5px;margin:1px 0 0}
+#panelSettings .s-group .settings-card{border:0;border-radius:0;box-shadow:none;background:transparent;border-top:1px solid var(--line);padding:11px 16px;margin:0}
+#panelSettings .s-group .settings-card-header{padding:0}
+#panelSettings .s-group .settings-card-title{font-size:12px;font-weight:600}
+#panelSettings .s-group .settings-title-icon{width:30px;height:30px;border-radius:8px;border:1px solid var(--line);background:var(--soft);color:var(--muted)}
+#panelSettings .s-group .settings-helper{color:var(--subtle);font-size:10.5px}
+#panelSettings .s-group .settings-secondary-row,#panelSettings .s-group .settings-control-row{display:flex;align-items:center;gap:10px}
+#panelSettings .s-group .settings-secondary-row .settings-helper{flex:1;min-width:0}
+/* dashboard hero */
+#panelSettings #settings-dashboard-hero .settings-card{border-top:0;display:flex;align-items:center;gap:12px;padding:14px 16px}
+#panelSettings #openDashboardLink{background:var(--action);color:var(--action-ink);border:0;font-weight:650}
+#panelSettings #openDashboardLink:hover{background:var(--accent-text)}
+/* plan usage rows: thin meters, only when billing rendered usage numbers */
+#panelSettings .s-usage-row{display:flex;align-items:center;gap:10px;font-size:11px;color:var(--muted);padding-top:8px}
+#panelSettings .s-usage-row b{color:var(--ink);font-weight:600}
+#panelSettings .s-usage-meter{flex:1;height:4px;border-radius:3px;background:var(--line);overflow:hidden}
+#panelSettings .s-usage-meter i{display:block;height:100%;background:var(--accent);border-radius:3px}
+/* toggles already green via existing toggle styles — do not restyle popup toggles globally */
+
+/* Scope compatibility with earlier settings composition to the approved cards. */
+#panelSettings .settings-groups > .s-group{gap:0;padding:0;border:1px solid var(--border)}
+#panelSettings #settings-dashboard-hero .s-hero-copy{flex:1;min-width:0}
+#panelSettings #settings-dashboard-hero .settings-secondary-row:empty{display:none}
+#panelSettings #settings-dashboard-hero .s-ico{background:var(--accent-soft);color:var(--accent-text);border:0}
+#panelSettings #settings-dashboard-hero .settings-helper,#panelSettings .s-notification-hint{display:block;margin-top:3px}
+#panelSettings .s-group #ai-preferences-card{gap:8px}
+
+/* Capture ending: a compact history row, then plan information and the save action. */
+html #appView:not(.settings-active) #previousSave{margin:0;color:var(--muted)}
+html #appView:not(.settings-active) #previousSave > summary{min-height:40px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--soft);font-size:12px;line-height:1.5}
+html #appView:not(.settings-active) #previousSave[open] > summary{margin-bottom:8px}
+html #appView:not(.settings-active) #appFooter{gap:10px;padding:10px 0 12px;border-top:0;background:transparent}
+html #appView #appFooter > .capture-plan-footer{order:1;align-items:center;gap:3px 12px}
+html #appView #appFooter > #saveActions{order:2}
+html #appView:not(.settings-active) #capture-plan-status{font-size:12px;line-height:1.45;overflow:visible;overflow-wrap:anywhere;white-space:normal}
+html #appView:not(.settings-active) #capture-summary-usage{font-size:11px;line-height:1.45}
+html #appView:not(.settings-active) #capture-summary-usage:empty{display:none}
+html #appView:not(.settings-active) #capture-plan-link{display:inline-flex;align-items:center;justify-content:center;align-self:center;min-height:32px;padding:5px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);font-size:12px;line-height:1.4;white-space:nowrap}
+
+/* The existing dismiss action is available after all save steps settle. */
+html #appView:not(.settings-active) #syncReceipt{position:relative}
+html #appView:not(.settings-active) #syncReceipt #dismissSyncReceiptBtn:not([hidden]){display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;min-height:28px;inset-block-start:6px;inset-inline-end:6px;border:0;border-radius:8px;background:transparent;color:var(--muted);box-shadow:none}
+html #appView:not(.settings-active) #syncReceipt:has(#dismissSyncReceiptBtn:not([hidden])) #syncProgressHeading{padding-inline-end:32px;min-height:24px}
+html #appView:not(.settings-active) #syncReceipt #dismissSyncReceiptBtn:hover{background:var(--soft);color:var(--ink)}
+@media(pointer:coarse){html #appView:not(.settings-active) #syncReceipt #dismissSyncReceiptBtn:not([hidden]){width:44px;height:44px;min-height:44px}html #appView:not(.settings-active) #syncReceipt:has(#dismissSyncReceiptBtn:not([hidden])) #syncProgressHeading{padding-inline-end:48px;min-height:38px}}

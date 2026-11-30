@@ -1,20 +1,24 @@
 /* =========================================================================
-   popup.js — TickTick Extension
+   popup.js — Knowvia Extension
    ========================================================================= */
 
-const API_BASE = "https://ticktick-api506.spaincentral.cloudapp.azure.com/api/v1";
-const TELEGRAM_BOT_USERNAME = "Tick_review_bot";
+const API_BASE = globalThis.KNOZO_API_BASE;
 
 const STORAGE_KEYS =
 {
-    userId: "ticktick_userId",
-    token: "ticktick_token",
-    connected: "ticktick_connected",
+    userId: "sk_userId",
+    token: "sk_token",
+    signedIn: "sk_signed_in",
+
+    legacyUserId: "ticktick_userId",
+    legacyToken: "ticktick_token",
+    ticktickConnected: "ticktick_connected",
 
     email: "ticktick_email",
     weeklyEmailToggle: "ticktick_weeklyEmailToggle",
-    telegramQuizToggle: "ticktick_telegramQuizToggle",
 
+
+    authUI: "sk_auth_ui",
     theme: "ticktick_theme",
     contextData: "ticktick_context_data",
 
@@ -29,6 +33,7 @@ const STORAGE_KEYS =
 
 const el =
 {
+    onboardingAuthStatus: document.getElementById("onboardingAuthStatus"),
     onboardingView: document.getElementById("onboardingView"),
     appView: document.getElementById("appView"),
     mainScroll: document.querySelector(".main-scroll"),
@@ -37,8 +42,27 @@ const el =
 
     ticktickStatusPill: document.getElementById("ticktickStatusPill"),
     ticktickStatusSecondary: document.getElementById("ticktickStatusSecondary"),
+    connectGoogleBtn: document.getElementById("connectGoogleBtn"),
     connectTickTickBtn: document.getElementById("connectTickTickBtn"),
+    connectTickTickFromSaveBtn: document.getElementById("connectTickTickFromSaveBtn"),
     reconnectTickTickBtn: document.getElementById("reconnectTickTickBtn"),
+    connectNotionBtn: document.getElementById("connectNotionBtn"),
+    notionStatus: document.getElementById("notionStatus"),
+    notionConnectionHint: document.getElementById("notionConnectionHint"),
+    ticktickConnectionHint: document.getElementById("ticktickConnectionHint"),
+    ticktickCaptureHint: document.getElementById("ticktickCaptureHint"),
+    refreshConnectionsBtn: document.getElementById("refreshConnectionsBtn"),
+    reauthGoogleBtn: document.getElementById("reauthGoogleBtn"),
+    preferencesStatus: document.getElementById("preferencesStatus"),
+    googleStatus: document.getElementById("googleStatusSecondary"),
+    tagsLoadStatus: document.getElementById("tagsLoadStatus"),
+    captureCount: document.getElementById("captureCount"),
+    captureEditor: document.getElementById("captureEditor"),
+    libraryDestination: document.getElementById("libraryDestination"),
+    closePopupBtn: document.getElementById("closePopupBtn"),
+    saveButtonLabel: document.getElementById("saveButtonLabel"),
+    statusTitle: document.getElementById("statusTitle"),
+    ticktickConnectHint: document.getElementById("ticktickConnectHint"),
 
     tabSave: document.getElementById("tabSave"),
     tabSettings: document.getElementById("tabSettings"),
@@ -73,10 +97,7 @@ const el =
 
     useSummaryAi: document.getElementById("useSummaryAi"),
     useTagsAi: document.getElementById("useTagsAi"),
-    useQuiz: document.getElementById("useQuiz"),
-    mergeSummaryWithContent: document.getElementById("mergeSummaryWithContent"),
 
-    refreshPageBtn: document.getElementById("refreshPageBtn"),
     saveArticleBtn: document.getElementById("saveArticleBtn"),
 
     userId: document.getElementById("userId"),
@@ -88,13 +109,13 @@ const el =
     currentEmailContainer: document.getElementById("currentEmailContainer"),
     currentEmailDisplay: document.getElementById("currentEmailDisplay"),
 
-    telegramQuizToggle: document.getElementById("telegramQuizToggle"),
-    telegramCommand: document.getElementById("telegramCommand"),
-    copyTelegramCommandBtn: document.getElementById("copyTelegramCommandBtn"),
-    openTelegramBotBtn: document.getElementById("openTelegramBotBtn"),
-    telegramOptions: document.getElementById("telegramOptions"),
-    telegramStatusPill: document.getElementById("telegramStatusPill"),
-    telegramStatusText: document.getElementById("telegramStatusText"),
+
+
+
+
+
+
+
 
     themeToggleBtn: document.getElementById("themeToggleBtn")
 };
@@ -107,6 +128,215 @@ let availableTags = [];
 let selectedTags = [];
 let activeTagSuggestionIndex = -1;
 let activeProjectSuggestionIndex = -1;
+let ticktickAccess = "checking";
+let authPending = false;
+let savePending = false;
+let providerSavePending = false;
+let capturePending = false;
+let preferencesLoaded = false;
+let connectionsPending = false;
+let projectsPending = false;
+let projectsRetried = false;
+let emailPending = false;
+let notionSelectionPending = false;
+let projectsRefreshQueued = false;
+let lastKnownProjectId = "";
+
+let ticktickSelected = false;
+let notionSelected = false;
+let draftOwnerId = null;
+let draftTimer;
+const syncUI = KnowviaSync.create({
+    apiFetch,
+    getOwner: async () => {
+        const stored = await storageGet([STORAGE_KEYS.userId, STORAGE_KEYS.token, STORAGE_KEYS.signedIn, STORAGE_KEYS.legacyUserId, STORAGE_KEYS.legacyToken]);
+        return { ...resolveAuthState(stored), session: stored[STORAGE_KEYS.token] || stored[STORAGE_KEYS.legacyToken] || "" };
+    },
+    readLocal: async key => (await storageGet([key]))[key],
+    writeLocal: (key, value) => storageSet({ [key]: value }),
+    isBlocked: () => savePending || authPending,
+    onProgress: pending =>
+    {
+        const wasPending = providerSavePending;
+        providerSavePending = pending;
+
+        updateSaveAvailability();
+    },
+    onResult: complete => {
+        if (complete) {
+            el.saveArticleBtn.dataset.state = "success";
+            el.saveArticleBtn.dataset.committed = "true";
+            setSaveButtonLabel("Saved");
+            updateSaveAvailability();
+        }
+    }
+});
+function renderDestinationSelection()
+{
+    const selected = ticktickSelected;
+    const projectFeedback = document.getElementById("projectLoadError");
+    if (projectFeedback && !selected) projectFeedback.hidden = true;
+    el.projectField.hidden = false;
+    setProjectPickerDisabled(ticktickAccess !== "connected" || authPending || savePending);
+    el.openCreateProjectBtn.disabled = ticktickAccess !== "connected" || authPending || savePending;
+    el.libraryDestination.hidden = false;
+    el.tagsField.hidden = false;
+    el.connectTickTickFromSaveBtn.classList.toggle("selected", selected);
+    el.connectTickTickFromSaveBtn.setAttribute("aria-pressed", String(selected));
+    el.connectTickTickFromSaveBtn.setAttribute("aria-label", selected ? "Disable TickTick for this capture" : "Enable TickTick for this capture");
+    el.ticktickCaptureHint.textContent = ticktickAccess === "connected" ? "Connected"
+        : ticktickAccess === "checking" ? "Checking connection…" : ticktickAccess === "error" ? "Connection unavailable" : "Not connected";
+    document.getElementById("notionSaveConfig").hidden = false;
+    if (!selected) { hideProjectMenu(); hideTagSuggestions(); hideProjectCreatePanel(); }
+    updateSaveAvailability();
+}
+const notionUI = KnowviaNotion.create({
+    isSelected: () => notionSelected,
+    toggleSelected: () => { notionSelected = !notionSelected; renderDestinationSelection(); },
+    apiFetch,
+    getOwner: async () => {
+        const stored = await storageGet([STORAGE_KEYS.userId, STORAGE_KEYS.token, STORAGE_KEYS.signedIn,
+            STORAGE_KEYS.legacyUserId, STORAGE_KEYS.legacyToken, STORAGE_KEYS.ticktickConnected]);
+        return { ...resolveAuthState(stored), session: stored[STORAGE_KEYS.token] || stored[STORAGE_KEYS.legacyToken] || "" };
+    },
+    readLocal: async key => (await storageGet([key]))[key],
+    writeLocal: (key, value) => storageSet({ [key]: value }),
+    connect: () => startConnection("Notion", "startNotionAuth"),
+    isBlocked: () => savePending || authPending,
+    onMutation: pending => { notionSelectionPending = pending; updateSaveAvailability(); },
+    onChange: () => updateSaveAvailability(),
+    notify: (message, type, title) =>
+    {
+        let feedback = document.getElementById("notionSelectionFeedback");
+        if (!feedback)
+        {
+            feedback = document.createElement("p");
+            feedback.id = "notionSelectionFeedback";
+            feedback.className = "v2-integration-feedback";
+            feedback.setAttribute("role", "status");
+            el.connectNotionBtn.closest(".settings-card").append(feedback);
+        }
+        feedback.textContent = title || message;
+        feedback.hidden = false;
+        feedback.dataset.state = type;
+    }
+});
+
+function setSaveButtonLabel(label)
+{
+    if (el.saveButtonLabel.textContent !== label) el.saveButtonLabel.textContent = label;
+    el.saveArticleBtn?.querySelector(".save-icon use")?.setAttribute("href", label === "Saved" ? "#icon-check" : "#icon-bookmark");
+}
+
+function defaultSaveLabel()
+{
+    if (ticktickSelected && ticktickAccess !== "connected" || notionSelected && !notionUI.hasDestination())
+        return "Save to Knozo";
+    return "Save to Knozo";
+}
+
+function updateSaveAvailability()
+{
+    if (el.saveArticleBtn) el.saveArticleBtn.disabled = savePending || providerSavePending || capturePending || authPending || notionSelectionPending || (ticktickSelected && ticktickAccess === "checking") ||
+        el.saveArticleBtn.dataset.state === "success";
+    if (providerSavePending && !savePending)
+    {
+        setSaveButtonLabel("Saving…");
+        el.saveArticleBtn.setAttribute("aria-busy", "true");
+    }
+    else if (!savePending)
+    {
+        el.saveArticleBtn.removeAttribute("aria-busy");
+        if (el.saveButtonLabel && el.saveArticleBtn.dataset.state !== "success") setSaveButtonLabel(defaultSaveLabel());
+    }
+    window.KnowviaV2?.refresh();
+}
+
+function updateCaptureFields()
+{
+    el.captureCount.textContent = `${el.rawText.value.length.toLocaleString()} characters`;
+    const hint = document.getElementById("captureRecovery");
+    if (hint && el.rawText.value.trim()) hint.hidden = true;
+    window.KnowviaV2?.refresh();
+}
+
+function setCaptureRecovery(message)
+{
+    let hint = document.getElementById("captureRecovery");
+    if (!hint)
+    {
+        hint = document.createElement("p");
+        hint.id = "captureRecovery";
+        hint.className = "capture-recovery";
+        hint.setAttribute("role", "status");
+        el.rawText.after(hint);
+    }
+    hint.textContent = message;
+    hint.hidden = !message;
+}
+
+function renderTickTickState(state, message)
+{
+    ticktickAccess = state;
+    updateSaveAvailability();
+    const connected = state === "connected";
+    const checking = state === "checking";
+    const error = state === "error";
+    const projectFeedback = document.getElementById("projectLoadError");
+    if (projectFeedback)
+    {
+        projectFeedback.textContent = error ? "Could not load TickTick lists." : "";
+        projectFeedback.hidden = !error || !ticktickSelected;
+    }
+    if (connected && !authPending)
+    {
+        for (const id of ["ticktickAuthFeedback", "ticktickCaptureAuthFeedback"])
+        {
+            const feedback = document.getElementById(id);
+            if (feedback) { feedback.textContent = ""; feedback.hidden = true; }
+        }
+    }
+    const label = connected ? "Connected" : checking ? "Checking…" : error ? "Check connection" : "Not connected";
+    if (el.ticktickStatusSecondary)
+    {
+        el.ticktickStatusSecondary.textContent = label;
+        el.ticktickStatusSecondary.className = `status-pill status-pill--${connected ? "success" : checking ? "loading" : error ? "warning" : "danger"}`;
+    }
+    if (el.projectField) el.projectField.hidden = false;
+    if (el.libraryDestination) el.libraryDestination.hidden = false;
+    if (el.ticktickConnectHint) el.ticktickConnectHint.hidden = connected || checking;
+
+    if (el.ticktickConnectionHint) el.ticktickConnectionHint.textContent = message || (connected
+        ? "Your TickTick account is connected."
+        : checking ? "Checking access to your lists…" : "Connect to choose TickTick as an optional destination.");
+    if (el.connectTickTickBtn)
+    {
+        el.connectTickTickBtn.textContent = connected || error ? "Reconnect" : "Connect";
+        el.connectTickTickBtn.setAttribute("aria-label", `${el.connectTickTickBtn.textContent} TickTick account`);
+        el.connectTickTickBtn.title = el.connectTickTickBtn.getAttribute("aria-label");
+    }
+    renderDestinationSelection();
+}
+
+async function loadNotionStatus()
+{
+    return notionUI.refresh();
+}
+
+async function refreshConnections()
+{
+    if (connectionsPending || authPending || emailPending) return;
+    connectionsPending = true;
+    el.refreshConnectionsBtn.disabled = true;
+    el.refreshConnectionsBtn.setAttribute("aria-busy", "true");
+    try { await Promise.allSettled([loadTickTickProjects(), loadNotionStatus(), loadUserPreferences()]); }
+    finally
+    {
+        connectionsPending = false;
+        el.refreshConnectionsBtn.disabled = authPending;
+        el.refreshConnectionsBtn.removeAttribute("aria-busy");
+    }
+}
 
 
 // ─── Storage Helpers ─────────────────────────────────────────────────────────
@@ -140,57 +370,13 @@ function storageRemove(keys)
 
 const ICONS =
 {
-    sun:
-    `
-        <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-        >
-            <circle cx="12" cy="12" r="5"/>
-
-            <line x1="12" y1="1" x2="12" y2="3"/>
-            <line x1="12" y1="21" x2="12" y2="23"/>
-
-            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/>
-            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
-
-            <line x1="1" y1="12" x2="3" y2="12"/>
-            <line x1="21" y1="12" x2="23" y2="12"/>
-
-            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/>
-            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
-        </svg>
-    `,
-
-    moon:
-    `
-        <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-        >
-            <path
-                d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"
-            />
-        </svg>
-    `
+    sun: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-sun"/></svg>',
+    moon: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-moon"/></svg>'
 };
 
 function applyTheme(theme)
 {
+    try { localStorage.setItem("knowvia_paint_theme", theme === "dark" ? "dark" : "light"); } catch { /* Optional theme-only cache. */ }
     document.documentElement.setAttribute("data-theme", theme);
 
     if (el.themeToggleBtn)
@@ -248,8 +434,7 @@ function setStatus(message, type = "info")
 
     if (el.statusText)
     {
-        el.statusText.textContent =
-            normalizedMessage;
+        if (el.statusText.textContent !== normalizedMessage) el.statusText.textContent = normalizedMessage;
     }
     else
     {
@@ -257,11 +442,25 @@ function setStatus(message, type = "info")
             normalizedMessage;
     }
 
+    const primarySaving = type === "loading" && savePending;
+    if (primarySaving && !el.statusBar.classList.contains("status-bar--saving"))
+        el.statusBar.dataset.anchorBottom = String(el.mainScroll.scrollHeight - el.mainScroll.clientHeight - el.mainScroll.scrollTop <= 1);
     el.statusBar.className =
         `status-bar status-bar--${type}`;
+    el.statusBar.classList.toggle("status-bar--saving", primarySaving);
+    el.statusBar.querySelector(".sync-primary-step").hidden = !primarySaving;
 
+    const statusGlyph = type === "success" ? "check" : type === "loading" ? "refresh" : ["danger", "warning"].includes(type) ? "alert" : "info";
+    el.statusBar.querySelector(".status-icon use")?.setAttribute("href", `#icon-${statusGlyph}`);
     el.statusBar.title =
-        normalizedMessage;
+        primarySaving ? "" : normalizedMessage;
+    if (el.statusTitle)
+    {
+        const title = primarySaving ? "Saving page" : type === "info" ? "Ready to save" : "";
+        if (el.statusTitle.textContent !== title) el.statusTitle.textContent = title;
+        el.statusTitle.hidden = type !== "info" && !primarySaving;
+    }
+    window.KnowviaV2?.refresh();
 }
 
 
@@ -291,15 +490,9 @@ function switchTab(tab)
         !isSave
     );
 
-    el.tabSave?.setAttribute(
-        "aria-selected",
-        String(isSave)
-    );
-
-    el.tabSettings?.setAttribute(
-        "aria-selected",
-        String(!isSave)
-    );
+    el.tabSettings?.setAttribute("aria-expanded", String(!isSave));
+    el.tabSave.tabIndex = 0;
+    el.tabSettings.tabIndex = 0;
 
     hideTagSuggestions();
     hideProjectMenu(false);
@@ -309,12 +502,51 @@ function switchTab(tab)
 
 // ─── Connection UI ───────────────────────────────────────────────────────────
 
-function setConnectedUI(isConnected)
+function resolveAuthState(stored = {})
 {
+    const userId =
+        stored[STORAGE_KEYS.userId] ||
+        stored[STORAGE_KEYS.legacyUserId] ||
+        "";
+
+    const token =
+        stored[STORAGE_KEYS.token] ||
+        stored[STORAGE_KEYS.legacyToken] ||
+        "";
+
+    const isTickTickConnected =
+        Boolean(stored[STORAGE_KEYS.ticktickConnected]);
+
+    const isSignedIn =
+        Boolean(
+            (stored[STORAGE_KEYS.signedIn] || isTickTickConnected) &&
+            userId &&
+            token
+        );
+
+    return {
+        userId,
+        token,
+        isSignedIn,
+        isTickTickConnected
+    };
+}
+
+function setConnectedUI(isSignedIn, isTickTickConnected = false)
+{
+    const signOut = document.getElementById('signOutBtn');
+    signOut.hidden = !isSignedIn; signOut.disabled = !isSignedIn;
+    signOut.title = 'Sign out of extension sessions';
+    document.documentElement.removeAttribute("data-booting");
+    if (!isSignedIn) {
+        window.KnozoP13?.resetMetadata();
+        notionUI.reset(); syncUI.reset();
+        ticktickSelected = false; notionSelected = false; renderDestinationSelection();
+    }
     if (el.onboardingView)
     {
         el.onboardingView.style.display =
-            isConnected
+            isSignedIn
                 ? "none"
                 : "flex";
     }
@@ -322,23 +554,30 @@ function setConnectedUI(isConnected)
     if (el.appView)
     {
         el.appView.style.display =
-            isConnected
+            isSignedIn
                 ? "flex"
                 : "none";
     }
 
+    if (el.projectField)
+    {
+        el.projectField.hidden =
+            !isTickTickConnected;
+    }
+
+    if (el.ticktickConnectHint)
+    {
+        el.ticktickConnectHint.hidden =
+            !isSignedIn || isTickTickConnected;
+    }
+
     const text =
-        isConnected
+        isTickTickConnected
             ? "Connected"
             : "Not Connected";
 
-    const tooltip =
-        isConnected
-            ? "Connected to TickTick"
-            : "Not connected to TickTick";
-
     const className =
-        isConnected
+        isTickTickConnected
             ? "status-pill status-pill--success"
             : "status-pill status-pill--danger";
 
@@ -366,26 +605,17 @@ function setConnectedUI(isConnected)
         el.ticktickStatusSecondary.innerHTML = inner;
     }
 
-    if (el.reconnectTickTickBtn)
+    if (el.connectTickTickBtn)
     {
-        el.reconnectTickTickBtn.hidden =
-            isConnected;
-
-        el.reconnectTickTickBtn.disabled =
-            isConnected;
-
-        el.reconnectTickTickBtn.setAttribute(
-            "aria-hidden",
-            String(isConnected)
-        );
-
-        el.reconnectTickTickBtn
-            .closest(".settings-secondary-row")
-            ?.classList.toggle(
-                "settings-secondary-row--status-only",
-                isConnected
-            );
+        el.connectTickTickBtn.textContent = isTickTickConnected ? "Reconnect" : "Connect";
+        const label = isTickTickConnected ? "Reconnect TickTick account" : "Connect TickTick account";
+        el.connectTickTickBtn.setAttribute("aria-label", label);
+        el.connectTickTickBtn.title = label;
     }
+    // Both existing buttons trigger the same flow; expose one clear action.
+    if (el.reconnectTickTickBtn) el.reconnectTickTickBtn.hidden = true;
+    // Cached linking state is never proof of current provider access.
+    renderTickTickState(ticktickAccess);
 }
 
 
@@ -393,17 +623,25 @@ function setConnectedUI(isConnected)
 
 async function apiFetch(path, options = {})
 {
+    const { timeoutMs = 60000, signal, ...requestOptions } = options;
+    const mutating = ["POST", "PUT", "DELETE", "PATCH"].includes(options.method);
     const stored = await storageGet(
     [
-        STORAGE_KEYS.token
+        STORAGE_KEYS.token,
+        STORAGE_KEYS.legacyToken
     ]);
 
-    const token = stored[STORAGE_KEYS.token];
+    const token =
+        stored[STORAGE_KEYS.token] ||
+        stored[STORAGE_KEYS.legacyToken];
 
-    const response = await fetch(
+    let response;
+    try { response = await fetch(
         `${API_BASE}${path}`,
         {
-            ...options,
+            ...requestOptions,
+            redirect: "error",
+            signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
 
             headers:
             {
@@ -418,24 +656,45 @@ async function apiFetch(path, options = {})
                 ...options.headers
             }
         }
-    );
+    ); }
+    catch (error)
+    {
+        if (signal?.aborted) throw Object.assign(new Error("Request cancelled"), { code: "REQUEST_ABORTED" });
+        throw Object.assign(new Error(error.name === "TimeoutError"
+            ? "The request timed out. If you were saving, check your content before retrying."
+            : "Cannot reach Knowvia. Check your connection and try again."), { uncertain: mutating });
+    }
 
     const contentType =
         response.headers.get("content-type") || "";
 
-    const data =
-        contentType.includes("application/json")
-            ? await response.json()
-            : await response.text();
+    let data;
+    try
+    {
+        data = contentType.includes("application/json") ? await response.json() : null;
+    }
+    catch
+    {
+        throw Object.assign(new Error("The server response could not be read. Check your content before retrying a save."), { uncertain: mutating });
+    }
 
-    if (!response.ok)
+    if (!response.ok || data?.status !== "success")
     {
         const message =
             typeof data === "object" && data?.message
                 ? data.message
-                : `Request failed with status ${response.status}`;
+                : response.ok ? "The server response could not be confirmed. Refresh before trying again."
+                    : `Request failed with status ${response.status}`;
 
-        throw new Error(message);
+        if (response.status === 401 && /invalid.*token|expired.*token|missing authorization|invalid token user/i.test(message)) {
+            await storageSet({ [STORAGE_KEYS.token]: null, [STORAGE_KEYS.legacyToken]: null, [STORAGE_KEYS.signedIn]: false });
+            setConnectedUI(false, false);
+        }
+        const retryAfter = response.headers.get("retry-after");
+        throw Object.assign(new Error(message), { status: response.status,
+            code: typeof data?.code === "string" ? data.code : undefined,
+            retryAfter: /^\d{1,7}$/.test(retryAfter || "") ? Number(retryAfter) : undefined,
+            uncertain: mutating && response.ok });
     }
 
     return data;
@@ -452,7 +711,7 @@ function getSelectedProjectName()
     return (
         selectedOption?.textContent?.trim()
         || el.projectPickerLabel?.textContent?.trim()
-        || "Inbox"
+        || "Choose a list"
     );
 }
 
@@ -499,7 +758,7 @@ function restoreProjectSearchValue()
             : "";
 
     el.projectSearchInput.placeholder =
-        "Search or choose a list…";
+        selectedProjectId ? "Choose a list" : "Inbox (default)";
 
     el.projectSearchInput.removeAttribute(
         "title"
@@ -515,10 +774,6 @@ function hideProjectMenu(restoreValue = true)
 
     el.projectMenu.style.display = "none";
 
-    el.projectPickerBtn.setAttribute(
-        "aria-expanded",
-        "false"
-    );
 
     el.projectSearchInput?.setAttribute(
         "aria-expanded",
@@ -531,8 +786,14 @@ function hideProjectMenu(restoreValue = true)
     );
 
     el.projectPickerBtn.classList.remove("open");
+    if (el.projectSearchInput)
+    {
+        el.projectSearchInput.readOnly = true;
+        el.projectSearchInput.setAttribute("aria-readonly", "true");
+    }
 
     activeProjectSuggestionIndex = -1;
+    el.projectSearchInput?.removeAttribute("aria-activedescendant");
 
     if (restoreValue)
     {
@@ -549,7 +810,7 @@ function getVisibleProjectOptions()
 
     return Array.from(
         el.projectMenu.querySelectorAll(
-            ".picker-option[data-project-id]:not([hidden])"
+            ".picker-option[data-project-id]:not([hidden]):not(:disabled)"
         )
     );
 }
@@ -564,8 +825,10 @@ function updateActiveProjectOption(items)
         );
     });
 
-    const activeItem =
-        items[activeProjectSuggestionIndex];
+    items.forEach((item, index) => { item.id = `project-option-${index}`; });
+    const activeItem = items[activeProjectSuggestionIndex];
+    if (activeItem) el.projectSearchInput?.setAttribute("aria-activedescendant", activeItem.id);
+    else el.projectSearchInput?.removeAttribute("aria-activedescendant");
 
     activeItem?.scrollIntoView(
     {
@@ -652,6 +915,30 @@ function filterProjectOptions(query = "")
     }
 
     activeProjectSuggestionIndex = -1;
+    el.projectSearchInput?.removeAttribute("aria-activedescendant");
+}
+
+// Place both shared pickers inside the scrolling viewport, keeping the input
+// visible rather than scrolling the entire form to reveal a dropdown.
+function positionPickerMenu(menu, control)
+{
+    const viewport = el.mainScroll.getBoundingClientRect();
+    const anchor = control.getBoundingClientRect();
+    const below = viewport.bottom - anchor.bottom - 8;
+    const above = anchor.top - viewport.top - 8;
+    const opensUp = below < Math.min(menu.scrollHeight, 150) && above > below;
+    menu.classList.toggle("opens-up", opensUp);
+    menu.style.maxHeight = `${Math.max(36, Math.min(150, opensUp ? above : below))}px`;
+    if (menu === el.tagSuggestions)
+    {
+        const width = Math.min(260, viewport.width - 16);
+        menu.style.position = "fixed";
+        menu.style.width = `${width}px`;
+        menu.style.left = `${Math.max(viewport.left + 8, Math.min(anchor.left, viewport.right - width - 8))}px`;
+        menu.style.bottom = "auto";
+        const height = menu.getBoundingClientRect().height;
+        menu.style.top = `${Math.max(viewport.top + 4, Math.min(opensUp ? anchor.top - height - 6 : anchor.bottom + 6, viewport.bottom - height - 4))}px`;
+    }
 }
 
 function showProjectMenu(query = "")
@@ -667,14 +954,17 @@ function showProjectMenu(query = "")
         return;
     }
 
+    const wasOpen = el.projectMenu.style.display === "block";
+    if (el.projectSearchInput)
+    {
+        el.projectSearchInput.readOnly = false;
+        el.projectSearchInput.setAttribute("aria-readonly", "false");
+        if (!wasOpen) el.projectSearchInput.value = query;
+    }
     filterProjectOptions(query);
 
     el.projectMenu.style.display = "block";
 
-    el.projectPickerBtn.setAttribute(
-        "aria-expanded",
-        "true"
-    );
 
     el.projectSearchInput?.setAttribute(
         "aria-expanded",
@@ -687,6 +977,7 @@ function showProjectMenu(query = "")
     );
 
     el.projectPickerBtn.classList.add("open");
+    positionPickerMenu(el.projectMenu, el.projectPickerBtn);
 }
 
 function toggleProjectMenu()
@@ -706,7 +997,6 @@ function toggleProjectMenu()
     }
 
     hideTagSuggestions();
-    hideProjectCreatePanel(false);
 
     restoreProjectSearchValue();
 
@@ -726,13 +1016,24 @@ function handleProjectSearchInput()
 function handleProjectSearchFocus()
 {
     hideTagSuggestions();
-    hideProjectCreatePanel(false);
-
+    // Opening the list picker must not dismiss the independent create-list form.
     showProjectMenu("");
 }
 
 function handleProjectSearchKeyDown(event)
 {
+    if (event.key === "Tab")
+    {
+        hideProjectMenu();
+        return;
+    }
+    if (el.projectMenu?.style.display !== "block" &&
+        ["ArrowDown", "ArrowUp", "Enter", " "].includes(event.key))
+    {
+        event.preventDefault();
+        handleProjectSearchFocus();
+        return;
+    }
     const items =
         getVisibleProjectOptions();
 
@@ -799,6 +1100,8 @@ function hideProjectCreatePanel(clearInput = true)
     if (el.projectCreatePanel)
     {
         el.projectCreatePanel.hidden = true;
+        el.projectField?.classList.remove("create-open");
+        el.projectCreatePanel.closest(".p13-dest-create-host")?.classList.remove("is-open");
     }
 
     if (clearInput && el.projectNameInput)
@@ -814,17 +1117,20 @@ function showProjectCreatePanel()
     if (el.projectCreatePanel)
     {
         el.projectCreatePanel.hidden = false;
+        el.projectField?.classList.add("create-open");
+        el.projectCreatePanel.closest(".p13-dest-create-host")?.classList.add("is-open");
     }
 
     if (el.projectNameInput)
     {
-        el.projectNameInput.focus();
+        el.projectNameInput.focus({ preventScroll: true });
         el.projectNameInput.select();
     }
 }
 
 function setSelectedProject(projectId, shouldSave = true)
 {
+    if (ticktickAccess === "connected") document.getElementById("projectLoadError").hidden = true;
     if (!el.projectSelect)
     {
         return;
@@ -832,6 +1138,7 @@ function setSelectedProject(projectId, shouldSave = true)
 
     const normalizedProjectId =
         String(projectId || "");
+    lastKnownProjectId = normalizedProjectId;
 
     const option =
         Array.from(el.projectSelect.options)
@@ -846,11 +1153,12 @@ function setSelectedProject(projectId, shouldSave = true)
     }
 
     el.projectSelect.value = normalizedProjectId;
+    updateSaveAvailability();
 
     const destinationName =
         normalizedProjectId
             ? option.textContent || "Unnamed Project"
-            : "Inbox";
+            : "Inbox (default)";
 
     if (el.projectPickerLabel)
     {
@@ -866,7 +1174,7 @@ function setSelectedProject(projectId, shouldSave = true)
                 : "";
 
         el.projectSearchInput.placeholder =
-            "Search or choose a list…";
+            normalizedProjectId ? "Choose a list" : "Choose a TickTick list…";
 
         el.projectSearchInput.removeAttribute(
             "title"
@@ -917,7 +1225,7 @@ function createInboxOption()
         document.createElement("option");
 
     option.value = "";
-    option.textContent = "Inbox";
+    option.textContent = "Inbox (default)";
 
     el.projectSelect.appendChild(option);
 
@@ -928,6 +1236,7 @@ function createInboxOption()
     button.className = "picker-option";
     button.dataset.projectId = "";
     button.setAttribute("role", "option");
+    button.tabIndex = -1;
 
     const icon =
         document.createElement("span");
@@ -935,23 +1244,20 @@ function createInboxOption()
     icon.className = "picker-option-icon";
     icon.innerHTML =
     `
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M4 5.75A1.75 1.75 0 0 1 5.75 4h12.5A1.75 1.75 0 0 1 20 5.75v12.5A1.75 1.75 0 0 1 18.25 20H5.75A1.75 1.75 0 0 1 4 18.25V5.75Z"/>
-            <path d="M4 14h4l1.5 2h5l1.5-2h4"/>
-        </svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-inbox"/></svg>
     `;
 
     const name =
         document.createElement("span");
 
     name.className = "picker-option-name";
-    name.textContent = "Inbox";
+    name.textContent = "Inbox (default)";
 
     const check =
         document.createElement("span");
 
     check.className = "picker-option-check";
-    check.textContent = "✓";
+    check.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-check"/></svg>';
 
     button.appendChild(icon);
     button.appendChild(name);
@@ -991,6 +1297,7 @@ function createProjectOption(project)
     button.className = "picker-option";
     button.dataset.projectId = projectId;
     button.setAttribute("role", "option");
+    button.tabIndex = -1;
 
     const icon =
         document.createElement("span");
@@ -998,9 +1305,7 @@ function createProjectOption(project)
     icon.className = "picker-option-icon";
     icon.innerHTML =
     `
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M3.75 6.75A1.75 1.75 0 0 1 5.5 5h4.18c.46 0 .9.18 1.22.5l1.1 1.1c.33.33.77.52 1.23.52h5.27a1.75 1.75 0 0 1 1.75 1.75v8.63a1.75 1.75 0 0 1-1.75 1.75h-13a1.75 1.75 0 0 1-1.75-1.75V6.75Z"/>
-        </svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-folder"/></svg>
     `;
 
     const name =
@@ -1013,7 +1318,7 @@ function createProjectOption(project)
         document.createElement("span");
 
     check.className = "picker-option-check";
-    check.textContent = "✓";
+    check.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-check"/></svg>';
 
     button.appendChild(icon);
     button.appendChild(name);
@@ -1063,7 +1368,7 @@ function renderProjects(projects, selectedProjectId = "")
 
         emptyMessage.className = "picker-empty-state";
         emptyMessage.textContent =
-            "No TickTick lists yet. New articles will be saved to Inbox.";
+            "No TickTick lists yet. Create a list or save to Knowvia only.";
 
         el.projectMenu.appendChild(emptyMessage);
     }
@@ -1097,14 +1402,31 @@ function renderProjects(projects, selectedProjectId = "")
     });
 }
 
+function setProjectFeedback(message, type = "info")
+{
+    let feedback = document.getElementById("projectCreateFeedback");
+    if (!feedback)
+    {
+        feedback = document.createElement("p");
+        feedback.id = "projectCreateFeedback";
+        feedback.className = "v2-field-error";
+        feedback.setAttribute("role", "status");
+        el.projectField.append(feedback);
+    }
+    feedback.textContent = message;
+    feedback.style.color = ["danger", "warning"].includes(type) ? "var(--red)" : "var(--ink-3)";
+    feedback.hidden = !message;
+}
+
 async function createTickTickProject()
 {
+    if (el.confirmCreateProjectBtn?.disabled || ticktickAccess !== "connected" || savePending) return;
     const projectName =
         el.projectNameInput?.value.trim() || "";
 
     if (!projectName)
     {
-        setStatus(
+        setProjectFeedback(
             "List name is required.",
             "danger"
         );
@@ -1124,7 +1446,7 @@ async function createTickTickProject()
 
     if (duplicateExists)
     {
-        setStatus(
+        setProjectFeedback(
             "A list with this name already exists.",
             "warning"
         );
@@ -1144,14 +1466,16 @@ async function createTickTickProject()
         {
             button.disabled = true;
             button.textContent = "Creating...";
+            button.setAttribute("aria-busy", "true");
         }
+        el.cancelCreateProjectBtn.disabled = true;
 
         if (el.projectNameInput)
         {
             el.projectNameInput.disabled = true;
         }
 
-        setStatus(
+        setProjectFeedback(
             "Creating TickTick list...",
             "info"
         );
@@ -1203,14 +1527,14 @@ async function createTickTickProject()
 
         hideProjectCreatePanel();
 
-        setStatus(
+        setProjectFeedback(
             `${projectName} was created and selected.`,
             "success"
         );
     }
     catch (error)
     {
-        setStatus(
+        setProjectFeedback(
             error.message ||
             "Failed to create list.",
             "danger"
@@ -1218,10 +1542,12 @@ async function createTickTickProject()
     }
     finally
     {
+        el.cancelCreateProjectBtn.disabled = false;
         if (button)
         {
             button.disabled = false;
             button.textContent = originalText;
+            button.removeAttribute("aria-busy");
         }
 
         if (el.projectNameInput)
@@ -1233,110 +1559,59 @@ async function createTickTickProject()
 
 async function loadTickTickProjects()
 {
-    if (
-        !el.projectSelect ||
-        !el.projectPickerBtn
-    )
-    {
-        return;
-    }
-
+    if (projectsPending) { projectsRefreshQueued = true; return; }
+    projectsPending = true;
+    projectsRetried = false;
+    renderTickTickState("checking");
+    setProjectPickerDisabled(true);
     try
     {
-        const stored = await storageGet(
-        [
-            STORAGE_KEYS.projects,
-            STORAGE_KEYS.selectedProjectId
-        ]);
-
-        const cachedProjects =
-            stored[STORAGE_KEYS.projects];
-
-        const selectedProjectId =
-            stored[STORAGE_KEYS.selectedProjectId] || "";
-
-        if (Array.isArray(cachedProjects))
-        {
-            renderProjects(
-                cachedProjects,
-                selectedProjectId
-            );
-        }
-        else
-        {
-            if (el.projectPickerLabel)
-            {
-                el.projectPickerLabel.textContent =
-                    "Loading lists...";
-            }
-
-            if (el.projectSearchInput)
-            {
-                el.projectSearchInput.value =
-                    "Loading lists...";
-            }
-
-            setProjectPickerDisabled(true);
-        }
-
-        const result = await apiFetch(
-            "/content/projects",
-            {
-                method: "GET"
-            }
-        );
-
-        const projects =
-            Array.isArray(result?.data)
-                ? result.data
-                : [];
-
-        await storageSet(
-        {
-            [STORAGE_KEYS.projects]:
-                projects
-        });
-
-        renderProjects(
-            projects,
-            selectedProjectId
-        );
+        const stored = await storageGet([STORAGE_KEYS.selectedProjectId]);
+        lastKnownProjectId = stored[STORAGE_KEYS.selectedProjectId] || "";
+        const result = await apiFetch("/content/projects", { method: "GET", cache: "no-store" });
+        if (result?.status !== "success" || !Array.isArray(result.data))
+            throw new Error("Could not verify your TickTick lists. Refresh to try again.");
+        renderProjects(result.data, stored[STORAGE_KEYS.selectedProjectId] || "");
+        await storageSet({ [STORAGE_KEYS.projects]: result.data });
+        renderTickTickState("connected");
     }
     catch (error)
     {
-        console.warn(
-            "Failed to load TickTick projects:",
-            error
-        );
-
-        const stored = await storageGet(
-        [
-            STORAGE_KEYS.projects,
-            STORAGE_KEYS.selectedProjectId
-        ]);
-
-        const cachedProjects =
-            stored[STORAGE_KEYS.projects];
-
-        if (Array.isArray(cachedProjects))
+        // No TickTick status route exists. A successful list request verifies access;
+        // a network/server failure leaves status unknown, never optimistically connected.
+        const disconnected = error.status === 401 && /TickTick account is not connected/i.test(error.message);
+        if (!disconnected && !projectsRetried)
         {
-            renderProjects(
-                cachedProjects,
-                stored[STORAGE_KEYS.selectedProjectId] || ""
-            );
+            // One silent automatic retry absorbs cold starts and API hiccups
+            // instead of flashing an error that resolves itself seconds later.
+            projectsRetried = true;
+            renderTickTickState("checking");
+            try
+            {
+                const retryResult = await apiFetch("/content/projects", { method: "GET", cache: "no-store" });
+                if (retryResult?.status === "success" && Array.isArray(retryResult.data))
+                {
+                    renderProjects(retryResult.data, lastKnownProjectId);
+                    await storageSet({ [STORAGE_KEYS.projects]: retryResult.data });
+                    renderTickTickState("connected");
+                    return;
+                }
+            }
+            catch (retryError) { /* fall through to the visible error state */ }
         }
-        else
+        setProjectPickerDisabled(true);
+        renderTickTickState(disconnected ? "disconnected" : "error", disconnected ? undefined : error.message);
+    }
+    finally
+    {
+        projectsPending = false;
+        if (projectsRefreshQueued)
         {
-            renderProjects([], "");
+            projectsRefreshQueued = false;
+            await loadTickTickProjects();
         }
-
-        setStatus(
-            "Could not refresh lists. Showing saved data.",
-            "warning"
-        );
     }
 }
-
 
 // ─── Tags ────────────────────────────────────────────────────────────────────
 
@@ -1371,6 +1646,7 @@ function setActiveTagSuggestion(index)
     if (buttons.length === 0)
     {
         activeTagSuggestionIndex = -1;
+        el.tagInput?.removeAttribute("aria-activedescendant");
         return;
     }
 
@@ -1385,6 +1661,11 @@ function setActiveTagSuggestion(index)
     }
 
     activeTagSuggestionIndex = index;
+    buttons.forEach((button, optionIndex) => {
+        button.id = `tag-option-${optionIndex}`;
+        button.setAttribute("aria-selected", String(optionIndex === index));
+    });
+    el.tagInput?.setAttribute("aria-activedescendant", buttons[index].id);
 
     buttons.forEach((button, buttonIndex) =>
     {
@@ -1414,10 +1695,6 @@ function hideTagSuggestions()
         "false"
     );
 
-    el.tagsInputBox?.setAttribute(
-        "aria-expanded",
-        "false"
-    );
 
     el.tagPickerToggleBtn?.setAttribute(
         "aria-expanded",
@@ -1429,6 +1706,7 @@ function hideTagSuggestions()
     );
 
     activeTagSuggestionIndex = -1;
+    el.tagInput?.removeAttribute("aria-activedescendant");
 }
 
 function renderSelectedTags()
@@ -1451,14 +1729,14 @@ function renderSelectedTags()
             document.createElement("span");
 
         text.className = "tag-chip-text";
-        text.textContent = `#${tag}`;
+        text.textContent = tag;
 
         const removeButton =
             document.createElement("button");
 
         removeButton.type = "button";
         removeButton.className = "tag-chip-remove";
-        removeButton.textContent = "×";
+        removeButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-close"/></svg>';
         removeButton.title = `Remove ${tag}`;
         removeButton.setAttribute(
             "aria-label",
@@ -1479,6 +1757,7 @@ function renderSelectedTags()
 
         el.selectedTagsContainer.appendChild(chip);
     }
+    el.tagInput?.dispatchEvent(new Event("knowvia-tags", { bubbles: true }));
 }
 
 function addTag(tag)
@@ -1530,6 +1809,7 @@ function renderTagSuggestions()
         normalizeTag(el.tagInput.value);
 
     activeTagSuggestionIndex = -1;
+    el.tagInput?.removeAttribute("aria-activedescendant");
     el.tagSuggestions.innerHTML = "";
 
     const filteredTags =
@@ -1569,6 +1849,7 @@ function renderTagSuggestions()
 
         createButton.dataset.tag = query;
         createButton.setAttribute("role", "option");
+        createButton.tabIndex = -1;
 
         const left =
             document.createElement("span");
@@ -1625,6 +1906,7 @@ function renderTagSuggestions()
         button.className = "tag-suggestion-item";
         button.dataset.tag = normalizedTag;
         button.setAttribute("role", "option");
+        button.tabIndex = -1;
 
         const left =
             document.createElement("span");
@@ -1697,16 +1979,13 @@ function renderTagSuggestions()
     }
 
     el.tagSuggestions.style.display = "block";
+    positionPickerMenu(el.tagSuggestions, el.tagInput);
 
     el.tagInput.setAttribute(
         "aria-expanded",
         "true"
     );
 
-    el.tagsInputBox?.setAttribute(
-        "aria-expanded",
-        "true"
-    );
 
     el.tagPickerToggleBtn?.setAttribute(
         "aria-expanded",
@@ -1720,6 +1999,7 @@ function renderTagSuggestions()
 
 async function loadTags()
 {
+    el.tagsLoadStatus.hidden = true;
     try
     {
         const stored = await storageGet(
@@ -1746,6 +2026,7 @@ async function loadTags()
                 method: "GET"
             }
         );
+        if (!Array.isArray(result?.data)) throw new Error("Tag suggestions could not be read.");
 
         availableTags =
             Array.isArray(result?.data)
@@ -1764,10 +2045,7 @@ async function loadTags()
     }
     catch (error)
     {
-        console.warn(
-            "Failed to load tags:",
-            error
-        );
+        el.tagsLoadStatus.hidden = false;
     }
 }
 
@@ -1886,7 +2164,7 @@ function getTagsForSave()
 }
 
 
-// ─── Telegram ────────────────────────────────────────────────────────────────
+// ─── Account ────────────────────────────────────────────────────────────────
 
 function truncateMiddle(value, visibleStart = 9, visibleEnd = 4)
 {
@@ -1937,58 +2215,33 @@ function getFullUserId()
     );
 }
 
-function fillTelegramCommand(userId)
-{
-    if (!el.telegramCommand)
-    {
-        return;
-    }
 
-    const fullCommand =
-        userId
-            ? `/start ${userId}`
-            : "/start";
 
-    const visibleCommand =
-        userId
-            ? `/start ${truncateMiddle(userId)}`
-            : "/start";
 
-    el.telegramCommand.dataset.fullValue =
-        fullCommand;
-
-    el.telegramCommand.textContent =
-        visibleCommand;
-
-    el.telegramCommand.removeAttribute(
-        "title"
-    );
-}
-
-function openTelegramBot()
-{
-    const userId =
-        getFullUserId();
-
-    const url =
-        userId
-            ? `https://t.me/${TELEGRAM_BOT_USERNAME}?start=${userId}`
-            : `https://t.me/${TELEGRAM_BOT_USERNAME}`;
-
-    chrome.tabs.create(
-    {
-        url
-    });
-}
 
 
 // ─── Clipboard ───────────────────────────────────────────────────────────────
+
+function setCopyFeedback(message, type)
+{
+    let feedback = document.getElementById("copyAccountFeedback");
+    if (!feedback)
+    {
+        feedback = document.createElement("p");
+        feedback.id = "copyAccountFeedback";
+        feedback.className = "v2-integration-feedback";
+        feedback.setAttribute("role", "status");
+        el.copyUserIdBtn.closest(".settings-card").append(feedback);
+    }
+    feedback.textContent = message;
+    feedback.dataset.state = type;
+}
 
 async function copyToClipboardWithFeedback(text, button)
 {
     if (!text)
     {
-        setStatus(
+        setCopyFeedback(
             "Nothing to copy.",
             "danger"
         );
@@ -2011,7 +2264,7 @@ async function copyToClipboardWithFeedback(text, button)
 
         if (button)
         {
-            button.textContent = "Copied! ✓";
+            button.textContent = "Copied";
             button.style.color = "var(--green)";
             button.style.borderColor = "var(--green)";
         }
@@ -2028,14 +2281,14 @@ async function copyToClipboardWithFeedback(text, button)
             button.style.borderColor = originalBorderColor;
         }, 2000);
 
-        setStatus(
+        setCopyFeedback(
             "Copied to clipboard.",
             "success"
         );
     }
     catch
     {
-        setStatus(
+        setCopyFeedback(
             "Failed to copy.",
             "danger"
         );
@@ -2050,18 +2303,7 @@ async function copyUserId(event)
     );
 }
 
-async function copyTelegramCommand(event)
-{
-    const fullCommand =
-        el.telegramCommand?.dataset?.fullValue?.trim()
-        || el.telegramCommand?.textContent?.trim()
-        || "";
 
-    await copyToClipboardWithFeedback(
-        fullCommand,
-        event.target || el.copyTelegramCommandBtn
-    );
-}
 
 
 // ─── Email UI ────────────────────────────────────────────────────────────────
@@ -2093,68 +2335,87 @@ function showCurrentEmail(email, isEnabled)
 
 // ─── Authentication ──────────────────────────────────────────────────────────
 
-async function connectTickTick()
+// Only presentation state is stored here; OAuth exchanges remain unchanged.
+function renderAuthUI(state)
 {
+    if (!state)
+    {
+        for (const feedback of document.querySelectorAll(".v2-integration-feedback"))
+        {
+            feedback.textContent = "";
+            feedback.hidden = true;
+        }
+    }
+    const pending = state?.status === "pending";
+    authPending = pending;
+    notionUI.setBlocked(pending);
+    const failed = state?.status === "error";
+    const provider = state?.provider || "Google";
+    const message = pending
+        ? `Continue in the ${provider} window. This popup will reopen when you're done.`
+        : failed ? state.message : "";
+
+    for (const button of [el.connectGoogleBtn, el.reauthGoogleBtn, el.connectTickTickBtn, el.connectTickTickFromSaveBtn, el.reconnectTickTickBtn, el.connectNotionBtn])
+    {
+        if (!button) continue;
+        button.disabled = pending;
+        const owner = button.id.toLowerCase().includes("notion") ? "Notion"
+            : /ticktick/i.test(button.id) ? "TickTick" : "Google";
+        button.setAttribute("aria-busy", String(pending && owner === provider));
+    }
+    updateSaveAvailability();
+    if (el.refreshConnectionsBtn) el.refreshConnectionsBtn.disabled = pending || connectionsPending;
+    // Keep the existing connected-state rule for the reconnect button.
+    if (!pending && el.reconnectTickTickBtn?.hidden) el.reconnectTickTickBtn.disabled = true;
+    const googleLabel = el.connectGoogleBtn?.querySelector(".google-auth-label");
+    if (googleLabel) googleLabel.textContent = pending ? `Opening ${provider}…` : "Continue with Google";
+    if (el.onboardingAuthStatus)
+    {
+        el.onboardingAuthStatus.hidden = !message;
+        el.onboardingAuthStatus.textContent = message;
+        el.onboardingAuthStatus.dataset.state = failed ? "error" : "info";
+    }
+    // Connection outcomes stay with that integration; they do not replace capture feedback.
+    const key = provider.toLowerCase();
+    const anchor = provider === "Notion" ? el.connectNotionBtn : provider === "TickTick" ? el.connectTickTickBtn : el.reauthGoogleBtn;
+    let feedback = document.getElementById(`${key}AuthFeedback`);
+    if (!feedback && anchor) {
+        feedback = document.createElement("p"); feedback.id = `${key}AuthFeedback`;
+        feedback.className = "v2-integration-feedback"; feedback.setAttribute("role", "status");
+        anchor.closest(".settings-card")?.append(feedback);
+    }
+    if (feedback) { feedback.textContent = message; feedback.hidden = !message; feedback.dataset.state = failed && /cancel|closed|not completed/i.test(message) ? "cancelled" : state?.status || ""; }
+    const row = document.querySelector(`.v2-destination-row[data-provider="${key}"] .v2-provider-config`);
+    let inline = document.getElementById(`${key}CaptureAuthFeedback`);
+    if (!inline && row) { inline = document.createElement("p"); inline.id = `${key}CaptureAuthFeedback`; inline.className = "v2-integration-feedback"; inline.setAttribute("role", "status"); row.append(inline); }
+    if (inline) { inline.textContent = message; inline.hidden = !message; inline.dataset.state = failed && /cancel|closed|not completed/i.test(message) ? "cancelled" : state?.status || ""; }
+}
+
+function startConnection(provider, action)
+{
+    if (authPending || savePending || notionSelectionPending) return;
+    renderAuthUI({ provider, status: "pending" });
     try
     {
-        setStatus(
-            "Opening TickTick login...",
-            "info"
-        );
-
-        chrome.runtime.sendMessage(
+        chrome.runtime.sendMessage({ action }, response =>
+        {
+            const error = chrome.runtime.lastError ? "Could not open the connection window. Please try again." : response?.error;
+            if (error || !response?.started)
             {
-                action: "startTickTickAuth"
-            },
-            (response) =>
-            {
-                if (chrome.runtime.lastError)
-                {
-                    setStatus(
-                        chrome.runtime.lastError.message,
-                        "danger"
-                    );
-
-                    return;
-                }
-
-                if (!response)
-                {
-                    setStatus(
-                        "No response from background.",
-                        "danger"
-                    );
-
-                    return;
-                }
-
-                if (response.error)
-                {
-                    setStatus(
-                        response.error,
-                        "danger"
-                    );
-
-                    return;
-                }
-
-                if (response.started)
-                {
-                    setStatus(
-                        "TickTick login opened.",
-                        "success"
-                    );
-                }
+                renderAuthUI({ provider, status: "error", message: error || "Could not open the connection window. Please try again." });
             }
-        );
+        });
     }
     catch (error)
     {
-        setStatus(
-            error.message || "Connect failed.",
-            "danger"
-        );
+        renderAuthUI({ provider, status: "error", message: "Could not open the connection window. Please try again." });
     }
+}
+
+function connectGoogle() { startConnection("Google", "startGoogleAuth"); }
+function connectTickTick()
+{
+    startConnection("TickTick", "startTickTickAuth");
 }
 
 
@@ -2162,384 +2423,268 @@ async function connectTickTick()
 
 async function saveArticle()
 {
-    const button =
-        el.saveArticleBtn;
-
-    const originalText =
-        button?.textContent || "Save Article";
-
+    document.getElementById("summary-limit-notice").hidden = true;
+    if (savePending || providerSavePending || capturePending || authPending || notionSelectionPending || document.querySelector("dialog[open]") || (ticktickSelected && ticktickAccess === "checking")) return;
+    if (!KnowviaSource.validate()) return;
+    savePending = true;
+    const button = el.saveArticleBtn;
+    const controls = [...el.panelSave.querySelectorAll("input, textarea, button")];
+    const previouslyDisabled = controls.map(control => control.disabled);
+    let saved = false;
     try
     {
-        const stored = await storageGet(
-        [
-            STORAGE_KEYS.token
-        ]);
-
-        const token =
-            stored[STORAGE_KEYS.token];
-
-        if (!token)
-        {
-            throw new Error(
-                "Authentication token is missing. Please reconnect TickTick."
-            );
-        }
-
-        const projectId =
-            el.projectSelect?.value || "";
-
-        const destinationName =
-            projectId
-                ? el.projectPickerLabel?.textContent?.trim() ||
-                    "selected project"
-                : "TickTick Inbox";
-
-        const tags =
-            getTagsForSave();
-
-        const payload =
-        {
-            title:
-                el.title?.value.trim(),
-
-            url:
-                el.url?.value.trim(),
-
-            rawText:
-                el.rawText?.value.trim(),
-
-            projectId:
-                projectId || null,
-
-            user_input:
-                tags
-                    .map((tag) => `#${tag}`)
-                    .join(" "),
-
-            use_summaryAi:
-                Boolean(el.useSummaryAi?.checked),
-
-            use_tagsAi:
-                Boolean(el.useTagsAi?.checked),
-
-            use_quiz:
-                Boolean(el.useQuiz?.checked),
-
-            mergeSummaryWithContent:
-                Boolean(el.mergeSummaryWithContent?.checked)
+        const saveIdentity = await storageGet([STORAGE_KEYS.userId, STORAGE_KEYS.token, STORAGE_KEYS.legacyUserId, STORAGE_KEYS.legacyToken]);
+        if (ticktickSelected && ticktickAccess !== "connected") throw Object.assign(new Error("Connect TickTick or switch it off to save to Knozo only."), { providerValidation: "project" });
+        if (notionSelected && !notionUI.hasDestination()) throw Object.assign(new Error("Choose a Notion destination, or switch Notion off."), { providerValidation: "notion" });
+        const payload = {
+            title: el.title.value.trim(),
+            updateExisting: !window.KnozoP13?.consumeSaveAgain(),
+            url: el.url.value.trim(),
+            rawText: el.rawText.value.trim(),
+            destinations:
+            {
+                ticktick: ticktickSelected ?
+                {
+                    enabled: true,
+                    projectId: el.projectSelect.value || null
+                } :
+                {
+                    enabled: false
+                },
+                notion: notionSelected ?
+                {
+                    enabled: true,
+                    ...notionUI.destination()
+                } :
+                {
+                    enabled: false
+                }
+            },
+            ...(ticktickSelected ?
+            {
+                ticktickOptions:
+                {
+                    useAiSummary: Boolean(el.useSummaryAi.checked),
+                    useAiTags: Boolean(el.useTagsAi.checked),
+                    tags: getTagsForSave()
+                }
+            } :
+            {}),
+            ...(notionSelected ? { notionOptions: { tags: getTagsForSave() } } : {}),
+            user_input: getTagsForSave().map(tag => `#${tag}`).join(" "),
+            use_summaryAi: false,
+            use_tagsAi: false,
+            use_quiz: false,
+            mergeSummaryWithContent: false
         };
-
-        if (!payload.title)
+        for (const [key, label, limit] of [
+                ["title", "Title", 500],
+                ["rawText", "Description", 100000]
+            ])
         {
-            throw new Error(
-                "Title is required."
-            );
+            if (!payload[key] || payload[key].length > limit)
+            {
+                el[key].setAttribute("aria-invalid", "true");
+                el[key].dispatchEvent(new Event("p13-edit"));
+                el[key].focus();
+                const message = !payload[key] ? `${label} is required.` : `${label} must be at most ${limit.toLocaleString()} characters.`;
+                const error = document.getElementById(`${key}Error`);
+                error.textContent = message;
+                error.hidden = false;
+                throw Object.assign(new Error(message), { fieldValidation: true });
+            }
         }
-
-        if (!payload.rawText)
+        clearTimeout(draftTimer);
+        button.disabled = true;
+        setSaveButtonLabel("Saving…");
+        button.setAttribute("aria-busy", "true");
+        delete button.dataset.state;
+        controls.forEach(control =>
         {
-            throw new Error(
-                "Article text is required."
-            );
-        }
-
-        if (button)
-        {
-            button.disabled = true;
-            button.textContent = "Saving...";
-            button.style.opacity = "0.8";
-            button.setAttribute(
-                "aria-busy",
-                "true"
-            );
-        }
-
+            control.disabled = true;
+        });
         hideTagSuggestions();
         hideProjectMenu();
-
-        setStatus(
-            "Saving article...",
-            "info"
-        );
-
-        await apiFetch(
-            "/content",
-            {
-                method: "POST",
-                body: JSON.stringify(payload)
-            }
-        );
-
-        if (button)
+        setStatus("Saving to Knozo…", "loading");
+        syncUI.previous();
+        const landingNames = { notion: document.getElementById("notionSaveDestinationName").textContent, ticktick: getSelectedProjectName() };
+        window.KnozoP13?.startSave(payload.destinations);
+        window.KnowviaV2?.reset();
+        const verifyIdentity = async () =>
         {
-            button.textContent = "Saved! ✓";
-            button.style.backgroundColor = "var(--green)";
-            button.style.borderColor = "var(--green)";
-            button.style.opacity = "1";
-            button.removeAttribute(
-                "aria-busy"
+            const current = await storageGet(Object.keys(saveIdentity));
+            if (Object.keys(saveIdentity).some(key => current[key] !== saveIdentity[key]))
+                throw new Error("Your account changed. Check the image selection before saving again.");
+        };
+        if (window.KnowviaImages.count())
+        {
+            setSaveButtonLabel("Saving…");
+            setStatus("Uploading images…", "loading");
+        }
+        const images = await window.KnowviaImages.prepare({ request: apiFetch, identity: JSON.stringify(saveIdentity), verifyIdentity, notion: notionSelected });
+        if (images) payload.images = images;
+        setSaveButtonLabel("Saving…");
+        setStatus("Saving to Knozo…", "loading");
+        await verifyIdentity();
+        const result = await apiFetch("/content",
+        {
+            method: "POST",
+            body: JSON.stringify(payload)
+        });
+        const currentIdentity = await storageGet([STORAGE_KEYS.userId, STORAGE_KEYS.token, STORAGE_KEYS.legacyUserId, STORAGE_KEYS.legacyToken]);
+        if (Object.keys(saveIdentity).some(key => saveIdentity[key] !== currentIdentity[key]))
+            throw new Error("Your account changed. Check the previous account for this capture before retrying.");
+        if (result?.status !== "success" || !/^[a-f0-9]{24}$/i.test(String(result.data?.content?._id || "")))
+            throw new Error("The save could not be confirmed. Check your content before retrying.");
+        saved = true;
+        const effectiveDestinations = result.data.content.destinations || payload.destinations;
+        const preservedProviders = Array.isArray(result.data.preservedProviders) ? result.data.preservedProviders : [];
+        const receiptLandingNames = { ...landingNames };
+        for (const provider of preservedProviders) receiptLandingNames[provider] = "Kept";
+        providerSavePending = Boolean(effectiveDestinations.ticktick?.enabled || effectiveDestinations.notion?.enabled);
+        button.dataset.committed = "true";
+        if (!providerSavePending) { setSaveButtonLabel("Saved"); button.dataset.state = "success"; }
+        const preservedMessage = "Updated in Knozo.";
+        setStatus(result.data.updatedExisting ? preservedMessage : "Saved to Knozo.", "success");
+        if (result.data.summaryLimitReached) {
+            const message = document.getElementById("summary-limit-notice");
+            message.querySelector("span").textContent = result.data.message || "Saved. Summary limit reached. View Pro for more.";
+            message.hidden = false;
+        }
+        window.dispatchEvent(new Event("knozo:plan-refresh"));
+        window.KnozoP13?.showSaved({ id: String(result.data.content._id), updatedAt: new Date().toISOString() }, true);
+        // Use the server's effective persisted intent, not the current switches, for the receipt.
+        await syncUI.saved(String(result.data.content._id), effectiveDestinations, result.data.syncStatus, receiptLandingNames,
+            { providerCopiesUnchanged: result.data.providerCopiesUnchanged === true, preservedProviders }).catch(() =>
+        {
+            providerSavePending = false;
+            setStatus(
+                "Saved to Knozo. Provider sync status could not be checked.",
+                "info"
             );
-        }
-
-        setStatus(
-            `Saved to ${destinationName} successfully.`,
-            "success"
-        );
-
-        if (el.title)
-        {
-            el.title.value = "";
-        }
-
-        if (el.url)
-        {
-            el.url.value = "";
-        }
-
-        if (el.rawText)
-        {
-            el.rawText.value = "";
-        }
-
-        selectedTags = [];
-        renderSelectedTags();
-
-        if (el.tagInput)
-        {
-            el.tagInput.value = "";
-        }
-
-        await loadTags();
-
-        setTimeout(() =>
-        {
-            if (!button)
-            {
-                return;
-            }
-
-            button.disabled = false;
-            button.textContent = originalText;
-            button.style.backgroundColor = "";
-            button.style.borderColor = "";
-            button.style.opacity = "1";
-        }, 2000);
+            updateSaveAvailability();
+        });
+        void storageSet({ knowvia_capture_draft: null }).catch(() => {});
+        window.KnowviaImages.reset();
+        document.getElementById("draftStorageError").hidden = true;
+        void loadTags();
     }
     catch (error)
     {
-        if (button)
+        if (error.providerValidation)
         {
-            button.disabled = false;
-            button.textContent = originalText;
-            button.style.opacity = "1";
-            button.removeAttribute(
-                "aria-busy"
-            );
+            const field = document.getElementById(error.providerValidation === "project" ? "projectLoadError" : "notionSelectionError");
+            field.textContent = error.message;
+            field.hidden = false;
         }
+        else if (!error.fieldValidation) setStatus(error.message, "danger");
+        else if (el.statusBar.classList.contains("status-bar--loading")) setStatus("Ready to save", "info");
+        delete button.dataset.state;
+        setSaveButtonLabel(defaultSaveLabel());
+    }
+    finally
+    {
+        savePending = false;
+        window.KnozoP13?.finishSave();
+        controls.forEach((control, index) =>
+        {
+            control.disabled = previouslyDisabled[index];
+        });
+        updateSaveAvailability();
+        notionUI.setBlocked(authPending);
+        if (!providerSavePending) button.removeAttribute("aria-busy");
 
-        setStatus(
-            error.message,
-            "danger"
-        );
     }
 }
-
 
 // ─── Refresh Page Data ───────────────────────────────────────────────────────
 
 async function refreshPageData()
 {
+    if (capturePending || savePending) return;
+    capturePending = true;
+    syncUI.previous();
+    delete el.saveArticleBtn.dataset.state;
+    updateSaveAvailability();
+    setStatus("Reading your capture…", "loading");
+    const showCapture = (title, url, text) => {
+        el.title.value = title || "";
+        el.url.value = url || "";
+        el.rawText.value = text || "";
+        updateCaptureFields();
+        window.KnozoP13?.loadMetadata();
+        setStatus("Ready to save", "info");
+        setCaptureRecovery(text ? "" : "Add a title and description to save a note.");
+    };
     try
     {
-        const tabs = await new Promise((resolve) =>
-        {
-            chrome.tabs.query(
-                {
-                    active: true,
-                    currentWindow: true
-                },
-                resolve
-            );
-        });
-
-        const currentTab =
-            tabs[0];
-
-        const stored = await storageGet(
-        [
-            STORAGE_KEYS.contextData
-        ]);
-
-        const cached =
-            stored[STORAGE_KEYS.contextData];
-
+        const requestedTab = new URLSearchParams(location.search).get("sourceTab");
+        const sourceId = /^\d+$/.test(requestedTab || "") ? Number(requestedTab) : null;
+        const tabs = sourceId !== null ? [await chrome.tabs.get(sourceId)] : await chrome.tabs.query({ active: true, currentWindow: true });
+        const currentTab = tabs[0];
+        window.KnozoP13?.setSourceTab(currentTab?.id);
+        const stored = await storageGet([STORAGE_KEYS.contextData]);
+        const cached = stored[STORAGE_KEYS.contextData];
+        // Preserve the existing capture order: cached selection, clipboard, page.
         if (cached?.text)
         {
-            if (el.title)
-            {
-                el.title.value =
-                    cached.title ||
-                    currentTab?.title ||
-                    "";
-            }
-
-            if (el.url)
-            {
-                el.url.value =
-                    cached.url ||
-                    currentTab?.url ||
-                    "";
-            }
-
-            if (el.rawText)
-            {
-                el.rawText.value =
-                    cached.text;
-            }
-
-            setStatus(
-                "Data captured from selection.",
-                "success"
-            );
-
-            await storageRemove(
-                STORAGE_KEYS.contextData
-            );
-
+            showCapture(cached.title || currentTab?.title, cached.url || currentTab?.url, cached.text);
+            await storageRemove(STORAGE_KEYS.contextData);
             return;
         }
-
         let clipboardText = "";
-
-        try
-        {
-            clipboardText =
-                await navigator.clipboard.readText();
-        }
-        catch
-        {
-            clipboardText = "";
-        }
-
+        try { clipboardText = await navigator.clipboard.readText(); } catch { /* Clipboard is optional. */ }
         if (clipboardText.trim())
         {
-            if (el.title)
+            if (/(?:<!doctype\s+html\b|<html(?:\s|>))/i.test(clipboardText))
             {
-                el.title.value =
-                    currentTab?.title ||
-                    "Copied Text";
+                showCapture(currentTab?.title, currentTab?.url, "");
+                setCaptureRecovery("Copied text looks like page source. Open a readable article, or paste intended code into the description.");
+                return;
             }
-
-            if (el.url)
-            {
-                el.url.value =
-                    currentTab?.url ||
-                    "";
-            }
-
-            if (el.rawText)
-            {
-                el.rawText.value =
-                    clipboardText;
-            }
-
-            setStatus(
-                "Data loaded from clipboard.",
-                "success"
-            );
-
+            showCapture(currentTab?.title || "Copied text", currentTab?.url, clipboardText);
             return;
         }
-
         if (!currentTab?.id)
         {
+            showCapture("", "", "");
             return;
         }
-
-        chrome.tabs.sendMessage(
-            currentTab.id,
-            {
-                type: "GET_PAGE_CONTEXT"
-            },
-            (response) =>
-            {
-                if (chrome.runtime.lastError)
-                {
-                    if (el.title)
-                    {
-                        el.title.value =
-                            currentTab?.title || "";
-                    }
-
-                    if (el.url)
-                    {
-                        el.url.value =
-                            currentTab?.url || "";
-                    }
-
-                    setStatus(
-                        "Refresh the page to read its content.",
-                        "warning"
-                    );
-
-                    return;
-                }
-
-                if (response?.ok)
-                {
-                    if (el.title)
-                    {
-                        el.title.value =
-                            response.data.selectedText
-                                ? response.data.title
-                                : currentTab.title || "";
-                    }
-
-                    if (el.url)
-                    {
-                        el.url.value =
-                            response.data.url ||
-                            currentTab.url ||
-                            "";
-                    }
-
-                    if (el.rawText)
-                    {
-                        el.rawText.value =
-                            response.data.selectedText ||
-                            response.data.pageText ||
-                            "";
-                    }
-
-                    setStatus(
-                        "Page content loaded.",
-                        "success"
-                    );
-                }
-            }
-        );
+        const response = await new Promise(resolve => chrome.tabs.sendMessage(currentTab.id,
+            { type: "GET_PAGE_CONTEXT" }, result => resolve(chrome.runtime.lastError ? null : result)));
+        if (!response?.ok)
+        {
+            showCapture(currentTab.title, currentTab.url, "");
+            setCaptureRecovery("This page cannot be captured. Add a title and description to save a note.");
+            return;
+        }
+        const data = response.data;
+        showCapture(data.title || currentTab.title,
+            data.url || currentTab.url, data.selectedText || data.pageText);
     }
-    catch
+    catch { setCaptureRecovery("This page cannot be captured. Add a title and description to save a note."); setStatus("Ready to save", "info"); }
+    finally
     {
-        setStatus(
-            "Failed to load page data.",
-            "danger"
-        );
+        capturePending = false;
+        updateSaveAvailability();
     }
 }
-
 
 // ─── Load User Preferences ───────────────────────────────────────────────────
 
 async function loadUserPreferences()
 {
+    if (emailPending) return;
+    preferencesLoaded = false;
+    el.preferencesStatus.hidden = true;
+    el.weeklyEmailToggle.disabled = true;
+    el.saveEmailSettingsBtn.disabled = true;
     try
     {
         const stored = await storageGet(
         [
             STORAGE_KEYS.email,
-            STORAGE_KEYS.weeklyEmailToggle,
-            STORAGE_KEYS.telegramQuizToggle
+            STORAGE_KEYS.weeklyEmailToggle
         ]);
 
         if (stored[STORAGE_KEYS.email])
@@ -2548,15 +2693,6 @@ async function loadUserPreferences()
                 stored[STORAGE_KEYS.email],
                 stored[STORAGE_KEYS.weeklyEmailToggle]
             );
-        }
-
-        if (
-            stored[STORAGE_KEYS.telegramQuizToggle] !== undefined &&
-            el.telegramQuizToggle
-        )
-        {
-            el.telegramQuizToggle.checked =
-                stored[STORAGE_KEYS.telegramQuizToggle];
         }
 
         const result = await apiFetch(
@@ -2571,15 +2707,14 @@ async function loadUserPreferences()
             !result?.data
         )
         {
-            return;
+            throw new Error("Could not load your preferences. Refresh to try again.");
         }
 
         const
         {
             email,
             weeklyEmailEnabled,
-            receiveTelegramQuiz,
-            telegramConnected
+
         } = result.data;
 
         if (email)
@@ -2604,6 +2739,8 @@ async function loadUserPreferences()
             {
                 el.currentEmailContainer.style.display =
                     "none";
+                el.currentEmailDisplay.textContent = "No email set";
+                el.weeklyEmailToggle.checked = false;
             }
 
             if (el.email)
@@ -2618,59 +2755,28 @@ async function loadUserPreferences()
             ]);
         }
 
-        if (el.telegramQuizToggle)
+        for (const id of ["googleAuthFeedback"])
         {
-            el.telegramQuizToggle.checked =
-                Boolean(receiveTelegramQuiz);
-
-            await storageSet(
-            {
-                [STORAGE_KEYS.telegramQuizToggle]:
-                    Boolean(receiveTelegramQuiz)
-            });
+            const feedback = document.getElementById(id);
+            if (feedback) feedback.hidden = true;
         }
-
-        if (
-            el.telegramStatusPill &&
-            el.telegramStatusText
-        )
-        {
-            if (telegramConnected)
-            {
-                el.telegramStatusPill.className =
-                    "status-pill status-pill--success";
-
-                el.telegramStatusText.textContent =
-                    "Connected";
-
-                if (el.telegramOptions)
-                {
-                    el.telegramOptions.style.display =
-                        "none";
-                }
-            }
-            else
-            {
-                el.telegramStatusPill.className =
-                    "status-pill status-pill--danger";
-
-                el.telegramStatusText.textContent =
-                    "Not Connected";
-
-                if (el.telegramOptions)
-                {
-                    el.telegramOptions.style.display =
-                        "block";
-                }
-            }
-        }
+        preferencesLoaded = true;
+        el.googleStatus.textContent = "Signed in";
+        el.googleStatus.className = "status-pill status-pill--success";
+        el.weeklyEmailToggle.disabled = false;
+        el.saveEmailSettingsBtn.disabled = false;
     }
     catch (error)
     {
-        console.warn(
-            "Failed to load user preferences:",
-            error
-        );
+        if (error.status === 401)
+        {
+            el.googleStatus.textContent = "Sign in again";
+            el.googleStatus.className = "status-pill status-pill--warning";
+        }
+        el.preferencesStatus.hidden = false;
+        el.preferencesStatus.textContent = error.status === 401 ? "Your session expired. Sign in again." : "Could not load account details. Use Refresh to retry.";
+
+
     }
 }
 
@@ -2679,6 +2785,10 @@ async function loadUserPreferences()
 
 async function saveEmailSettings()
 {
+    if (!preferencesLoaded || emailPending) return;
+    emailPending = true;
+    el.saveEmailSettingsBtn.disabled = true;
+    const previousToggle = (await storageGet([STORAGE_KEYS.weeklyEmailToggle]))[STORAGE_KEYS.weeklyEmailToggle];
     const button =
         el.saveEmailSettingsBtn;
 
@@ -2700,6 +2810,12 @@ async function saveEmailSettings()
                 "Please enter an email address."
             );
         }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailValue))
+        {
+            el.email.setAttribute("aria-invalid", "true");
+            el.email.focus();
+            throw new Error("Enter a valid email address.");
+        }
 
         const isEnabled =
             enteredEmail
@@ -2712,7 +2828,10 @@ async function saveEmailSettings()
         {
             button.disabled = true;
             button.textContent = "Saving...";
+            button.setAttribute("aria-busy", "true");
         }
+        el.weeklyEmailToggle.disabled = true;
+        el.email.disabled = true;
 
         setStatus(
             "Saving email settings...",
@@ -2758,6 +2877,7 @@ async function saveEmailSettings()
     }
     catch (error)
     {
+        el.weeklyEmailToggle.checked = Boolean(previousToggle);
         setStatus(
             error.message,
             "danger"
@@ -2765,10 +2885,14 @@ async function saveEmailSettings()
     }
     finally
     {
+        emailPending = false;
+        el.weeklyEmailToggle.disabled = false;
+        el.email.disabled = false;
         if (button)
         {
             button.disabled = false;
             button.textContent = "Save";
+            button.removeAttribute("aria-busy");
         }
     }
 }
@@ -2776,67 +2900,135 @@ async function saveEmailSettings()
 
 // ─── Quiz Preferences ────────────────────────────────────────────────────────
 
-async function saveQuizPreference()
-{
-    try
-    {
-        const isEnabled =
-            Boolean(
-                el.telegramQuizToggle?.checked
-            );
 
-        setStatus(
-            "Saving quiz preferences...",
-            "info"
-        );
-
-        await apiFetch(
-            "/User/quiz-preferences",
-            {
-                method: "POST",
-
-                body: JSON.stringify(
-                {
-                    receiveTelegramQuiz:
-                        isEnabled
-                })
-            }
-        );
-
-        await storageSet(
-        {
-            [STORAGE_KEYS.telegramQuizToggle]:
-                isEnabled
-        });
-
-        setStatus(
-            "Quiz preferences saved.",
-            "success"
-        );
-    }
-    catch (error)
-    {
-        setStatus(
-            error.message,
-            "danger"
-        );
-
-        if (el.telegramQuizToggle)
-        {
-            el.telegramQuizToggle.checked =
-                !el.telegramQuizToggle.checked;
-        }
-    }
-}
 
 
 // ─── Events ──────────────────────────────────────────────────────────────────
 
 function bindEvents()
 {
+    const updateScrollState = () => {
+        const scroll = el.mainScroll;
+        const overflows = scroll.scrollHeight > scroll.clientHeight + 1;
+        el.appView.classList.toggle("has-scrolled", scroll.scrollTop > 1);
+        el.appView.classList.toggle("has-more-content", overflows && scroll.scrollTop + scroll.clientHeight < scroll.scrollHeight - 1);
+        scroll.tabIndex = overflows ? 0 : -1;
+        scroll.setAttribute("aria-label", el.appView.classList.contains("settings-active") ? "Settings content" : "Capture content");
+    };
+    el.mainScroll.addEventListener("scroll", () => {
+        updateScrollState();
+        if (el.projectMenu.style.display === "block") positionPickerMenu(el.projectMenu, el.projectPickerBtn);
+        if (el.tagSuggestions.style.display === "block") positionPickerMenu(el.tagSuggestions, el.tagInput);
+    }, { passive: true });
+    const scrollObserver = new ResizeObserver(updateScrollState);
+    for (const node of [el.mainScroll, el.panelSave, el.panelSettings]) scrollObserver.observe(node);
+    updateScrollState();
+    renderDestinationSelection();
+    const saveDraft = () => {
+        clearTimeout(draftTimer);
+        syncUI.previous();
+        if (!savePending)
+        {
+            delete el.saveArticleBtn.dataset.state;
+            setStatus("Ready to save", "info");
+            updateSaveAvailability();
+        }
+        const draft = { userId: draftOwnerId, title: el.title.value, url: el.url.value, rawText: el.rawText.value, ticktickTags: getTagsForSave(), notionTags: window.KnowviaProviderTags.get(), useAiSummary: el.useSummaryAi.checked, useAiTags: el.useTagsAi.checked };
+        draftTimer = setTimeout(() => {
+            void storageGet([STORAGE_KEYS.userId, STORAGE_KEYS.legacyUserId]).then(stored => {
+                if (!savePending && draft.userId && draft.userId === (stored[STORAGE_KEYS.userId] || stored[STORAGE_KEYS.legacyUserId]))
+                    return storageSet({ knowvia_capture_draft: draft }).then(() => { document.getElementById("draftStorageError").hidden = true; });
+            }).catch(() =>
+            {
+                const error = document.getElementById("draftStorageError");
+                error.textContent = "Your edits are available here, but the local draft could not be stored. Edit a field to retry.";
+                error.hidden = false;
+            });
+        }, 150);
+    };
+
+    for (const input of [el.title, el.url, el.rawText, el.useSummaryAi, el.useTagsAi, document.getElementById("notionTagInput"), el.tagInput]) input.addEventListener("input", saveDraft);
+    el.tagInput.addEventListener("knowvia-tags", saveDraft);
+    document.addEventListener("keydown", event =>
+    {
+        if (event.key === "Escape")
+        {
+            hideTagSuggestions();
+            hideProjectMenu();
+        }
+    });
+    el.closePopupBtn.addEventListener("click", async () =>
+    {
+        // The Options entry point opens this same settings view in a normal tab.
+        // Close that tab explicitly; window.close() is not allowed for browser-opened tabs.
+        if (new URLSearchParams(location.search).has("settings") && chrome.tabs?.getCurrent && chrome.tabs?.remove)
+        {
+            const current = await chrome.tabs.getCurrent().catch(() => null);
+            if (Number.isInteger(current?.id))
+            {
+                await chrome.tabs.remove(current.id);
+                return;
+            }
+        }
+        if (chrome.sidePanel?.close)
+        {
+            const win = await chrome.windows.getCurrent();
+            await chrome.sidePanel.close({ windowId: win.id }).catch(() => window.close());
+        }
+        else window.close();
+    });
+    document.addEventListener("keydown", event => {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s")
+        {
+            event.preventDefault();
+            if (el.appView.classList.contains("settings-active") || document.querySelector("dialog[open]")) return;
+            if (!event.repeat && !el.saveArticleBtn.disabled) void saveArticle();
+        }
+    });
+
+    el.connectNotionBtn.addEventListener("click", () => startConnection("Notion", "startNotionAuth"));
+    el.reauthGoogleBtn.addEventListener("click", connectGoogle);
+    document.getElementById('signOutBtn').addEventListener('click', async event => {
+        if (authPending || connectionsPending) return;
+        const button = event.currentTarget; button.disabled = true;
+        try {
+            await apiFetch('/User/logout', { method: 'POST' });
+            await storageRemove(Object.values(STORAGE_KEYS).filter(key => key !== STORAGE_KEYS.theme));
+            setConnectedUI(false);
+        } catch { button.disabled = false; setStatus('Sign out could not be confirmed. Try again.', 'error'); }
+    });
+    el.refreshConnectionsBtn.addEventListener("click", refreshConnections);
+    for (const input of [el.title, el.url, el.rawText]) input.addEventListener("input", () => updateCaptureFields());
+    el.email.addEventListener("input", () => el.email.removeAttribute("aria-invalid"));
+    for (const input of [el.title, el.rawText])
+    {
+        input.setAttribute("aria-describedby", `${input.id}Error`);
+    }
+    document.querySelector('[role="tablist"]')?.addEventListener("keydown", event => {
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+        event.preventDefault();
+        const settings = event.key === "End" || (event.key !== "Home" && document.activeElement === el.tabSave);
+        switchTab(settings ? "settings" : "save");
+        (settings ? el.tabSettings : el.tabSave)?.focus();
+    });
+    el.connectGoogleBtn?.addEventListener(
+        "click",
+        connectGoogle
+    );
+
     el.connectTickTickBtn?.addEventListener(
         "click",
         connectTickTick
+    );
+
+    el.connectTickTickFromSaveBtn?.addEventListener(
+        "click",
+        () => {
+            if (savePending || authPending) return;
+            ticktickSelected = !ticktickSelected;
+            renderDestinationSelection();
+            if (ticktickSelected && ticktickAccess !== "connected") void connectTickTick();
+        }
     );
 
     el.reconnectTickTickBtn?.addEventListener(
@@ -2849,6 +3041,7 @@ function bindEvents()
         () =>
         {
             switchTab("save");
+            el.tabSettings.focus();
         }
     );
 
@@ -2856,13 +3049,8 @@ function bindEvents()
         "click",
         () =>
         {
-            switchTab("settings");
+            switchTab(el.appView.classList.contains("settings-active") ? "save" : "settings");
         }
-    );
-
-    el.refreshPageBtn?.addEventListener(
-        "click",
-        refreshPageData
     );
 
     el.saveArticleBtn?.addEventListener(
@@ -2892,9 +3080,16 @@ function bindEvents()
             {
                 el.projectSearchInput?.focus();
             }
+            if (el.projectMenu?.style.display !== "block") handleProjectSearchFocus();
         }
     );
 
+    // The closed picker displays a choice; the open menu allows list search.
+    if (el.projectSearchInput)
+    {
+        el.projectSearchInput.readOnly = true;
+        el.projectSearchInput.setAttribute("aria-readonly", "true");
+    }
     el.projectSearchInput?.addEventListener(
         "input",
         handleProjectSearchInput
@@ -3180,41 +3375,9 @@ function bindEvents()
         saveEmailSettings
     );
 
-    el.copyTelegramCommandBtn?.addEventListener(
-        "click",
-        copyTelegramCommand
-    );
-
-    el.openTelegramBotBtn?.addEventListener(
-        "click",
-        openTelegramBot
-    );
-
-    el.telegramQuizToggle?.addEventListener(
-        "change",
-        saveQuizPreference
-    );
-
     el.themeToggleBtn?.addEventListener(
         "click",
         toggleTheme
-    );
-}
-
-
-// ─── Popup Viewport ──────────────────────────────────────────────────────────
-
-function syncPopupViewportHeight()
-{
-    const viewportHeight =
-        Math.min(
-            window.innerHeight || 600,
-            600
-        );
-
-    document.documentElement.style.setProperty(
-        "--popup-viewport-height",
-        `${viewportHeight}px`
     );
 }
 
@@ -3224,28 +3387,28 @@ function syncPopupViewportHeight()
 async function bootstrap()
 {
     window.scrollTo(0, 0);
+    chrome.action.setBadgeText({ text: "" }).catch(() => {});
 
     const stored = await storageGet(
     [
         STORAGE_KEYS.userId,
         STORAGE_KEYS.token,
-        STORAGE_KEYS.connected,
-        STORAGE_KEYS.theme
+        STORAGE_KEYS.signedIn,
+        STORAGE_KEYS.legacyUserId,
+        STORAGE_KEYS.legacyToken,
+        STORAGE_KEYS.ticktickConnected,
+        STORAGE_KEYS.theme,
+        STORAGE_KEYS.authUI
     ]);
 
-    const userId =
-        stored[STORAGE_KEYS.userId];
+    const
+    {
+        userId,
+        isSignedIn,
+        isTickTickConnected
+    } = resolveAuthState(stored);
 
-    const token =
-        stored[STORAGE_KEYS.token];
-
-    const isConnected =
-        Boolean(
-            stored[STORAGE_KEYS.connected] &&
-            userId &&
-            token
-        );
-
+    draftOwnerId = userId || null;
     const savedTheme =
         stored[STORAGE_KEYS.theme];
 
@@ -3255,48 +3418,183 @@ async function bootstrap()
     }
     else
     {
-        const preferredTheme =
-            window.matchMedia(
-                "(prefers-color-scheme: dark)"
-            ).matches
-                ? "dark"
-                : "light";
-
-        applyTheme(preferredTheme);
+        applyTheme("light");
     }
 
     bindEvents();
-    switchTab("save");
-    setConnectedUI(isConnected);
-    fillTelegramCommand(userId || "");
-
+    switchTab(new URLSearchParams(location.search).has("settings") ? "settings" : "save");
+    setConnectedUI(
+        isSignedIn,
+        isTickTickConnected
+    );
     setStatus(
-        isConnected
+        isSignedIn
             ? "Loading..."
             : "Ready",
-        isConnected
+        isSignedIn
             ? "info"
             : "success"
     );
 
-    if (isConnected && el.userId)
+
+    if (stored[STORAGE_KEYS.authUI]?.status === "pending")
+    {
+        chrome.runtime.sendMessage({ action: "getConnectionState" }, response => {
+            if (chrome.runtime.lastError || !response?.pending)
+                renderAuthUI({ provider: stored[STORAGE_KEYS.authUI].provider, status: "error", message: "The connection window closed. You can try again." });
+            else renderAuthUI(stored[STORAGE_KEYS.authUI]);
+        });
+    }
+    else
+        renderAuthUI(null);
+
+    if (isSignedIn && el.userId)
     {
         setUserIdDisplay(userId);
 
-        await Promise.allSettled(
+        const initialTasks =
         [
             refreshPageData(),
             loadUserPreferences(),
+            loadTags(),
             loadTickTickProjects(),
-            loadTags()
-        ]);
+            loadNotionStatus(),
+            syncUI.restore()
+        ];
 
-        setStatus(
-            "Ready",
-            "success"
+        await Promise.allSettled(initialTasks);
+        try
+        {
+            const draftStore = await storageGet(["knowvia_capture_draft"]);
+            const draft = draftStore.knowvia_capture_draft;
+            if (draft?.userId === userId && typeof draft.title === "string" && typeof draft.rawText === "string" && (draft.title.trim() || draft.rawText.trim())) {
+                el.title.value = draft.title.slice(0, 500); el.url.value = typeof draft.url === "string" ? draft.url : ""; el.rawText.value = draft.rawText.slice(0, 100000);
+                selectedTags = Array.isArray(draft.ticktickTags) ? draft.ticktickTags.filter(tag => typeof tag === "string").slice(0,30) : [];
+                renderSelectedTags();
+                window.KnowviaProviderTags.restore(draft.notionTags || []);
+                el.useSummaryAi.checked = Boolean(draft.useAiSummary);
+                el.useTagsAi.checked = Boolean(draft.useAiTags);
+                updateCaptureFields();
+            }
+        }
+        catch (draftError)
+        {
+            console.warn("[KNOZO] Draft restore skipped:", draftError?.message || draftError);
+        }
+
+        if (el.statusText?.textContent === "Loading...") setStatus("Ready", "success");
+        const connectionUI = stored[STORAGE_KEYS.authUI];
+        // Transient connection errors are not restored across popup launches.
+    }
+}
+
+chrome.storage.onChanged.addListener((changes, areaName) =>
+{
+    if (areaName !== "local")
+    {
+        return;
+    }
+
+    if (changes[STORAGE_KEYS.authUI]) renderAuthUI(changes[STORAGE_KEYS.authUI].newValue);
+
+    const notionAuthFinished =
+        changes[STORAGE_KEYS.authUI]?.newValue?.provider === "Notion" &&
+        ["success", "error"].includes(
+            changes[STORAGE_KEYS.authUI].newValue.status
+        );
+
+    if (notionAuthFinished) void loadNotionStatus();
+
+    const linkedTickTick = changes[STORAGE_KEYS.authUI]?.newValue?.provider === "TickTick" &&
+        changes[STORAGE_KEYS.authUI].newValue.status === "success";
+    const authKeysChanged =
+        linkedTickTick ||
+        changes[STORAGE_KEYS.signedIn] ||
+        changes[STORAGE_KEYS.userId] ||
+        changes[STORAGE_KEYS.token] ||
+        changes[STORAGE_KEYS.ticktickConnected] ||
+        changes[STORAGE_KEYS.legacyUserId] ||
+        changes[STORAGE_KEYS.legacyToken];
+
+    if (!authKeysChanged)
+    {
+        return;
+    }
+
+    storageGet(
+    [
+        STORAGE_KEYS.signedIn,
+        STORAGE_KEYS.userId,
+        STORAGE_KEYS.token,
+        STORAGE_KEYS.ticktickConnected,
+        STORAGE_KEYS.legacyUserId,
+        STORAGE_KEYS.legacyToken
+    ]).then(async (stored) =>
+    {
+        const
+        {
+            userId,
+            isSignedIn,
+            isTickTickConnected
+        } = resolveAuthState(stored);
+
+        if (draftOwnerId && draftOwnerId !== userId) {
+            window.KnozoP13?.resetMetadata();
+            ticktickSelected = false; notionSelected = false;
+            syncUI.reset(); window.KnowviaImages.reset(); notionUI.reset(); selectedTags = []; window.KnowviaProviderTags.restore([]); renderSelectedTags();
+        }
+        draftOwnerId = userId || null;
+        setConnectedUI(
+            isSignedIn,
+            isTickTickConnected
+        );
+
+        if (!isSignedIn)
+        {
+            return;
+        }
+
+        if (el.appView.style.display === "none") switchTab("save");
+        setUserIdDisplay(userId);
+
+        const refreshTasks =
+        [
+            loadUserPreferences(),
+            loadTags(),
+            loadTickTickProjects(),
+            loadNotionStatus(),
+            syncUI.restore()
+        ];
+
+        if (!linkedTickTick)
+        {
+            if (!el.title.value && !el.rawText.value) refreshTasks.push(refreshPageData());
+        }
+
+        await Promise.allSettled(refreshTasks);
+
+        const latest = await storageGet([STORAGE_KEYS.authUI]);
+        if (latest[STORAGE_KEYS.authUI]) renderAuthUI(latest[STORAGE_KEYS.authUI]);
+    }).catch((error) =>
+    {
+        console.error("[OAUTH] Popup refresh failed:", error);
+    });
+});
+
+// Start with intrinsic 480 × 600 dimensions. Once Chrome has sized the
+// action popup, fit its actual height without creating a second outer scrollbar.
+// Ignore Chrome's provisional 25px viewport to avoid collapsing the popup.
+function fitPopupHeight()
+{
+    if (window.innerHeight >= 320)
+    {
+        document.documentElement.style.setProperty(
+            "--popup-height", `${window.innerHeight}px`
         );
     }
 }
+window.addEventListener("resize", fitPopupHeight);
+requestAnimationFrame(() => requestAnimationFrame(fitPopupHeight));
 
 document.addEventListener(
     "DOMContentLoaded",

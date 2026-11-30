@@ -1,0 +1,20 @@
+[Unit]
+Description=Encrypted Knozo database snapshot
+OnFailure=knozo-ops-alert@%n.service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=azureuser
+Group=azureuser
+WorkingDirectory=/srv/knozo/current
+Environment=DOTENV_CONFIG_PATH=/etc/knozo/knozo.env
+ExecStart=/opt/node-v24.22.3-linux-x64/bin/node scripts/backup-database.mjs
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/srv/knozo/backups
+MemoryMax=450M
