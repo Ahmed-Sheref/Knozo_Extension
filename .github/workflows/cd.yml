@@ -225,7 +225,10 @@ jobs:
             [[ "$ARCHIVE_NAME" =~ ^knozo-[a-f0-9]{40}\.tar\.gz$ ]]
 
             RELEASE_DIR="/srv/knozo/releases/$RELEASE_ID"
-            ARCHIVE="$HOME/$ARCHIVE_NAME"
+
+            # SCP uploads .tmp/archive into the remote .tmp directory.
+            ARCHIVE="$HOME/.tmp/$ARCHIVE_NAME"
+
             CURRENT="/srv/knozo/current"
 
             test -f "$ARCHIVE"
