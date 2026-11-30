@@ -87,6 +87,10 @@ jobs:
 
             sudo -n true
             sudo -n systemctl is-active --quiet knozo
+            sudo -n systemctl is-active --quiet knozo-backup.timer
+            sudo -n systemctl is-active --quiet knozo-healthcheck.timer
+            sudo -n systemctl is-enabled --quiet knozo-backup.timer
+            sudo -n systemctl is-enabled --quiet knozo-healthcheck.timer
 
             curl --fail --silent --show-error \
               http://127.0.0.1:3000/health/ready
@@ -283,6 +287,8 @@ jobs:
 
             export PATH="/opt/node-v24.22.3-linux-x64/bin:$PATH"
 
+            # Install production dependencies inside this release, not $HOME.
+            cd "$RELEASE_DIR"
             npm ci --omit=dev --ignore-scripts
 
             PREVIOUS="$(readlink -f "$CURRENT")"
@@ -337,6 +343,26 @@ jobs:
               rollback
               exit 1
             fi
+
+            # The old drop-ins pinned health checks and alerts to release 20261129-03.
+            # Remove those one-release overrides so both units follow /srv/knozo/current.
+            sudo -n rm -f \
+              /etc/systemd/system/knozo-backup.service.d/release.conf \
+              /etc/systemd/system/knozo-healthcheck.service.d/release.conf \
+              /etc/systemd/system/knozo-ops-alert@.service.d/release.conf
+            sudo -n systemctl daemon-reload
+
+            # Confirm every operational job now resolves scripts from the active release.
+            for unit in \
+              knozo-backup.service \
+              knozo-healthcheck.service \
+              knozo-ops-alert@manual-check.service; do
+              WORKING_DIRECTORY="$(sudo -n systemctl show "$unit" -p WorkingDirectory --value)"
+              if [[ "$WORKING_DIRECTORY" != "$CURRENT" ]]; then
+                echo "Unexpected WorkingDirectory for $unit: $WORKING_DIRECTORY"
+                exit 1
+              fi
+            done
 
             rm -f "$ARCHIVE"
 
