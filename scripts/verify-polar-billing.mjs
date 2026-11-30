@@ -15,8 +15,7 @@ const f = webFixture({ secure: false, billingService: {
 const http = await startWebFixture(f);
 let browser;
 try {
-    browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe" });
-    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+browser = await chromium.launch({ headless: true });    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
     await context.route("**/*", route => {
         const url = new URL(route.request().url());
         return url.origin === http.origin ? route.continue() : url.origin === "https://sandbox.polar.sh" ? route.fulfill({ contentType: "text/html", body: "<h1>Hosted test fixture</h1>" }) : route.abort();
