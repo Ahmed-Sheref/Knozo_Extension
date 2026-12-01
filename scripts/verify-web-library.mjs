@@ -1,4 +1,3 @@
-
 // Browser acceptance harness: in-memory accounts/content and simulated Google only.
 // Does not load dotenv, start Server.js, contact Google, or connect to MongoDB.
 import assert from "node:assert/strict";
@@ -49,15 +48,18 @@ try
         await page.getByRole("link", { name: "Sign in with Google" }).click();
         await page.locator("#home").waitFor({ state: "visible" });
         await page.locator("#all-saves").click();
-        try { await page.locator("#items li").first().waitFor(); }
+        try { await page.locator("#items li.saved-item").first().waitFor(); }
         catch (error) {
             console.log(JSON.stringify({ responses, path: new URL(page.url()).pathname, sessions: f.sessions.size, states: f.states.size, errors }));
             throw error;
         }
-        assert.equal(await page.locator("#items li").count(), 3);
+        assert.equal(await page.locator("#items li.saved-item").count(), 3);
         assert.equal(await page.getByText("Account B private article").count(), 0);
         assert.match(await page.locator("#items time").first().getAttribute("datetime"), /^2026-11-22/);
-        assert.equal(await page.locator("#items a").first().getAttribute("href"), f.records[0].url);
+        assert.equal(await page.locator("#items .saved-item .source-link").first().getAttribute("href"), f.records[0].url);
+        assert.ok(await page.locator("#items .group-label").count() > 0);
+        assert.equal(await page.locator("#items .saved-item .item-summary").first().textContent(), f.records[0].summary);
+        assert.match(await page.locator("#items .saved-item .card-source-meta").first().textContent(), /1 min read/);
         assert.equal(page.url(), `${http.origin}/web/#library`);
         const cookies = await context.cookies();
         const session = cookies.find(cookie => cookie.name === f.settings.sessionCookie);
@@ -66,6 +68,7 @@ try
         assert.ok(session.expires > Date.now() / 1000 + 13 * 24 * 60 * 60);
         assert.equal(await page.evaluate(() => localStorage.length), 0);
         assert.equal(await page.evaluate(() => document.cookie.includes("knowvia_web_dev=")), false);
+        await page.locator("#items .item-title button").first().click();
         await page.locator("#reader-body").waitFor({ state: "visible" });
         assert.match(await page.locator("#reader-text").textContent(), /event loop/);
         assert.equal(await page.locator("#reader-tags .reader-tag").count(), 3);
@@ -73,21 +76,22 @@ try
     });
     await check("search and source filters operate on loaded records and can be cleared", async () => {
         await page.getByRole("searchbox", { name: "Search library" }).fill("Node.js");
-        await page.waitForFunction(() => document.querySelectorAll("#items li").length === 1 && document.getElementById("loading").hidden);
-        assert.equal(await page.locator("#items li").count(), 1);
+        await page.waitForFunction(() => document.querySelectorAll("#items li.saved-item").length === 1 && document.getElementById("loading").hidden);
+        assert.equal(await page.locator("#items li.saved-item").count(), 1);
         await page.getByRole("searchbox", { name: "Search library" }).fill("no-such-article");
         await page.locator("#no-results").waitFor({ state: "visible" });
         await page.getByRole("button", { name: "Clear filters" }).click();
-        await page.waitForFunction(() => document.querySelectorAll("#items li").length === 3 && document.getElementById("loading").hidden);
-        assert.equal(await page.locator("#items li").count(), 3);
+        await page.waitForFunction(() => document.querySelectorAll("#items li.saved-item").length === 3 && document.getElementById("loading").hidden);
+        assert.equal(await page.locator("#items li.saved-item").count(), 3);
+        await page.locator("#sources-toggle").click();
         await page.locator('.source-button[data-source="nodejs.org"]').click();
-        assert.equal(await page.locator("#items li").count(), 1);
+        assert.equal(await page.locator("#items li.saved-item").count(), 1);
         await page.locator("#all-saves").click();
-        assert.equal(await page.locator("#items li").count(), 3);
+        assert.equal(await page.locator("#items li.saved-item").count(), 3);
     });
     await check("sort and grid/list views update the same owner-scoped records", async () => {
         await page.getByLabel("Sort this page").selectOption("oldest");
-        assert.match(await page.locator("#items li").first().textContent(), /ملاحظات/);
+        assert.match(await page.locator("#items li.saved-item").first().textContent(), /ملاحظات/);
         await page.getByLabel("Sort this page").selectOption("newest");
         await page.getByRole("button", { name: "List view", exact: true }).click();
         assert.equal(await page.locator("#items").evaluate(node => node.classList.contains("list-view")), true);
@@ -147,19 +151,28 @@ try
     await check("titles are inert text and dangerous source URLs never become links", async () => {
         f.records.unshift({ _id: "000000000000000000000005", userId: "owner-a", title: "<img src=x onerror=alert(1)>", url: "javascript:alert(1)", createdAt: new Date("2026-11-23T09:00:00Z") });
         await page.reload();
-        await page.locator("#items li").first().waitFor();
-        assert.equal(await page.locator("#items img").count(), 0);
+        await page.locator("#items li.saved-item").first().waitFor();
+        const unsafeCard = page.locator('#items .saved-item[data-content-id="000000000000000000000005"]');
+        await unsafeCard.waitFor({ state: "visible" });
+        assert.equal(await unsafeCard.locator(".item-title button").textContent(), "<img src=x onerror=alert(1)>");
+        assert.equal(await unsafeCard.locator("img, a, [onerror]").count(), 0);
         assert.equal(await page.locator('#items a[href^="javascript:"]').count(), 0);
-        assert.equal(await page.locator("#items li").first().getByText("No source link").count(), 1);
+        await unsafeCard.locator(".item-title button").click();
+        await page.locator("#reader-body").waitFor({ state: "visible" });
+        assert.equal(await page.locator("#reader-title").textContent(), "<img src=x onerror=alert(1)>");
+        assert.equal(await page.locator("#reader-title img").count(), 0);
+        assert.equal(await page.locator("#reader-source").isVisible(), false);
+        assert.equal(await page.locator("#reader-source").getAttribute("href"), null);
+        await page.keyboard.press("Escape");
     });
     await check("read failures show retry without inventing content or changing authentication", async () => {
         await context.route("**/web/api/library?*", route => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ status: "error" }) }));
         await page.reload();
         await page.locator("#retry").waitFor({ state: "visible" });
-        assert.equal(await page.locator("#items li").count(), 0);
+        assert.equal(await page.locator("#items li.saved-item").count(), 0);
         await context.unroute("**/web/api/library?*");
         await page.getByRole("button", { name: "Try again" }).click();
-        await page.locator("#items li").first().waitFor();
+        await page.locator("#items li.saved-item").first().waitFor();
     });
     await check("logout revokes the cookie and server session; reload stays signed out", async () => {
         await page.getByRole("button", { name: "Sign out" }).click();
@@ -177,7 +190,7 @@ try
         await page.locator("#nav-menu").click();
         await page.locator("#all-saves").click();
         await page.locator("#empty").waitFor({ state: "visible" });
-        assert.equal(await page.locator("#items li").count(), 0);
+        assert.equal(await page.locator("#items li.saved-item").count(), 0);
         assert.equal(await page.locator("#page-note").isVisible(), false);
     });
     assert.deepEqual(errors, []);

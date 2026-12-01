@@ -5,7 +5,7 @@
     const searchModeBadge = nodeSearchBadge();
     function nodeSearchBadge() {
         const badge = document.createElement("span"); badge.id = "search-mode-badge"; badge.className = "match-badge";
-        badge.textContent = "Words + meaning"; badge.hidden = true; document.querySelector(".search-box").append(badge); return badge;
+        badge.textContent = "Words + meaning"; badge.hidden = true; document.querySelector(".library-hint").append(badge); return badge;
     }
     const logout = id("logout");
     let csrf, snapshot, epoch = 0, busy = false, interval = "yearly", timer, deadline = 0, lastReconcileAt = 0;
@@ -65,7 +65,7 @@
         saving.textContent = `Save ${snapshot.prices.yearlySavingsPercent}% with yearly`;
         const list = (target, items) => target.replaceChildren(...items.map(text => node("li", text)));
         list(id("free-plan-features"), ["Unlimited saves with images and word search", "Notion and TickTick sync", "Duplicate alert", `${limits.free.summariesPerMonth} AI summaries each month`, `${limits.free.askPerDay} Ask AI questions a day`, `${limits.free.semanticSearch.limit} meaning searches per ${limits.free.semanticSearch.window}`]);
-        list(features, ["Everything in Free", "AI summary on every saved article, with no limit", `${limits.pro.askPerDay} Ask AI questions a day`, `${limits.pro.semanticSearch.limit} meaning searches per ${limits.pro.semanticSearch.window}`, "Weekly email: 3 articles worth reading", "Early access to new features"]);
+        list(features, ["Everything in Free", "AI summary on every saved article, with no limit", `${limits.pro.askPerDay} Ask AI questions a day`, `${limits.pro.semanticSearch.limit} meaning searches per ${limits.pro.semanticSearch.window}`, "Weekly email: 3 articles worth reading (coming soon)", "Early access to new features"]);
         id("free-plan-current").textContent = pro() ? "Always available" : "Your current plan";
         heading.textContent = needsAttention ? "Billing needs attention" : pro() ? "Your Knozo Pro plan" : "Explore Knozo Pro";
         const currentInterval = snapshot.interval === "year" ? "Yearly" : snapshot.interval === "month" ? "Monthly" : "";

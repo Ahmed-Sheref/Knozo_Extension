@@ -510,17 +510,21 @@ test("extension Bearer save appears in the same owner's paginated and searchable
             sort(value) { assert.deepEqual(value, { createdAt: -1, _id: -1 }); return this; },
             skip(value) { assert.equal(value, 0); return this; },
             limit(value) { assert.equal(value, 20); return this; },
-            select(value) { assert.equal(value, "_id title url createdAt tags"); return this; },
+            select(value) { assert.equal(value, "_id title url createdAt tags summary rawText readingMinutes integrations"); return this; },
             async lean() { return [...f.persisted.values()].filter(item => item.userId === filter.userId); }
         };
     });
     const library = await invokeApp({ method: "GET", path: "/web/api/library?page=1&limit=20", headers: { cookie: `__Host-knowvia_web=${webToken}` } });
-    assert.equal(library.statusCode, 200);
+    assert.equal(library.statusCode, 200, JSON.stringify(library.body));
     assert.equal(library.body.data.total, 1);
     assert.equal(library.body.data.pages, 1);
     assert.equal(library.body.data.items[0].id, String(saved.body.data.content._id));
     assert.equal(library.body.data.items[0].title, validPayload.title);
     assert.deepEqual(library.body.data.items[0].tags, ["nodejs", "express"]);
+    assert.equal(library.body.data.items[0].summary, null);
+    assert.equal(library.body.data.items[0].readingMinutes, 1);
+    assert.deepEqual(library.body.data.items[0].synced, { notion: false, ticktick: false });
+    assert.equal(Object.hasOwn(library.body.data.items[0], "rawText"), false);
     const search = await invokeApp({ method: "GET", path: "/web/api/search?q=keeping", headers: { cookie: `__Host-knowvia_web=${webToken}` } });
     assert.equal(search.statusCode, 200);
     assert.equal(search.body.data.items[0].id, String(saved.body.data.content._id));
