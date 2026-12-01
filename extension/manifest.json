@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "Knozo — Capture knowledge",
-  "version": "2.2.0",
+  "name": "Knozo: AI Bookmark & Knowledge Manager",
+  "version": "2.3.0",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArjEJtOjIYVSW9tTRPUE/ppPnfMikpzbFsBxFUZbnbb6ewIqEW+Eg4rl5CpBjNTyDe3Fn+psIvKmShWfa05vVqgHVc5mF5s3MUWxaMZxMXrx0c4u5lB8NtfEmXllFPZLD3wOtN155nCEXqCMGa1pjRk2nKhGYivv88AA+58+Hs1DxEoulp2qwx9K2U5OGFInu0hbxXP7ghvkSKVjnIyVQNvxIDeFf7PSzuUt+F94klLmLs05gN3kLF8CzBayLoMddoHLn3ompgfFDhcNwQOAZGU/tLmpRhUtc11nirGN3jzWSj8pbSamMyL+gEfmveSWJyW184QMmZwpetKXw0j9QVQIDAQAB",
-  "description": "Capture knowledge. Turn it into action. Save articles, selections, and notes to Knozo and your connected TickTick lists.",
+"description": "Save articles, organize bookmarks, search with AI, and ask your saved knowledge. Connect your library with Notion and TickTick.",
   "permissions": [
     "activeTab",
     "storage",

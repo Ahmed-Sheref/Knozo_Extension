@@ -71,6 +71,26 @@ test("redesigned home and library expose saved tags and summaries without privat
     assert.equal(page.items.length, 7);
     assert.ok(page.items.every(item => item.tags.length === 1 && item.tags[0] === "reading"));
     assert.ok(page.items.every(item => !Object.hasOwn(item, "rawText") && !Object.hasOwn(item, "integrations")));
+    assert.ok(page.items.every(item => item.readingMinutes === 1 && item.synced.notion === false && item.synced.ticktick === false));
+});
+
+test("library page returns bounded summary, reading time and integration status without raw text", async t => {
+    const f = await library(t);
+    seed(f, "owner-a", 1);
+    const record = f.records[0];
+    record.rawText = Array.from({ length: 441 }, () => "article").join(" ");
+    record.summary = "  A useful summary.  ";
+    record.integrations = { notion: { status: "synced" }, ticktick: { status: "pending" } };
+
+    const response = await f.get("/web/api/library", { headers: f.headers });
+    assert.equal(response.status, 200);
+    const [item] = (await response.json()).data.items;
+
+    assert.equal(item.readingMinutes, 3);
+    assert.equal(item.summary, "A useful summary.");
+    assert.deepEqual(item.synced, { notion: true, ticktick: false });
+    assert.equal(Object.hasOwn(item, "rawText"), false);
+    assert.equal(Object.hasOwn(item, "integrations"), false);
 });
 
 test("pagination returns all pages once, newest first with deterministic ID tie-breaking", async t => {
@@ -89,7 +109,7 @@ test("pagination returns all pages once, newest first with deterministic ID tie-
         assert.equal(data.page, page);
         assert.equal(data.items.length, page === 3 ? 7 : 20);
         assert.ok(data.items.every(item => item.title.startsWith("owner-a")));
-        assert.deepEqual(Object.keys(data.items[0]), ["id", "title", "url", "createdAt", "tags"]);
+        assert.deepEqual(Object.keys(data.items[0]), ["id", "title", "url", "createdAt", "tags", "summary", "readingMinutes", "synced"]);
         seen.push(...data.items);
     }
     const expected = f.records.filter(record => record.userId === "owner-a")

@@ -19,7 +19,7 @@ const webDirectory = fileURLToPath(new URL("../web/", import.meta.url));
 
 const brandDirectory = fileURLToPath(new URL("../extension/assets/", import.meta.url));
 
-const brandAssets = new Set(["knozo-wordmark.png", "knowvia-approved-wordmark.png", "knowvia-wordmark-dark.svg", "knowvia-mark.svg", "header-bg.svg", "header-bg-dark.svg", "knozo-wordmark.svg", "knozo-wordmark-dark.svg", "knozo-mark.svg", "knozo-mark-light.svg", "stardust.svg", "engrave-corner.svg", "bricolage-grotesque.woff2"]);
+const brandAssets = new Set(["knozo-wordmark.png", "knowvia-approved-wordmark.png", "knowvia-wordmark-dark.svg", "knowvia-mark.svg", "header-bg.svg", "header-bg-dark.svg", "knozo-wordmark.svg", "knozo-wordmark-dark.svg", "knozo-mark.svg", "knozo-mark-light.svg", "stardust.svg", "knozo-dashboard.png", "gmail.png", "notion.png", "ticktick.png", "engrave-corner.svg", "bricolage-grotesque.woff2"]);
 
 export function createWebRouter(
 {
@@ -106,7 +106,7 @@ export function createWebRouter(
             "Referrer-Policy": "no-referrer",
             "X-Content-Type-Options": "nosniff",
             "X-Frame-Options": "DENY",
-            "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self'; frame-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+            "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self' https://www.google.com; frame-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
         });
         next();
     });

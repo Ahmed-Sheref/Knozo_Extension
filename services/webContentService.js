@@ -1,5 +1,6 @@
 import Content from "../Models/Content.js";
 import { libraryPagination } from "../validators/libraryPagination.js";
+import { readingMinutes } from "./picksService.js";
 
 export const WEB_PAGE_SIZE = 20;
 
@@ -42,7 +43,7 @@ export function createWebContentService({ Contents = Content } = {})
         }
 
         const [records, total] = await Promise.all([
-            Contents.find(filter).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit).select("_id title url createdAt tags").lean(),
+            Contents.find(filter).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit).select("_id title url createdAt tags summary rawText readingMinutes integrations").lean(),
             Contents.countDocuments(filter)
         ]);
 
@@ -54,7 +55,14 @@ export function createWebContentService({ Contents = Content } = {})
                     title: item.title,
                     url: item.url || null,
                     createdAt: item.createdAt,
-                    tags: Array.isArray(item.tags) ? item.tags.filter(tag => typeof tag === "string") : []
+                    tags: Array.isArray(item.tags) ? item.tags.filter(tag => typeof tag === "string") : [],
+                    summary: typeof item.summary === "string" && item.summary.trim() ? item.summary.trim().slice(0, 400) : null,
+                    readingMinutes: readingMinutes(item.rawText, item.readingMinutes),
+                    synced:
+                    {
+                        notion: item.integrations?.notion?.status === "synced",
+                        ticktick: item.integrations?.ticktick?.status === "synced"
+                    }
                 };
             }),
             total,
